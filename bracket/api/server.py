@@ -74,6 +74,7 @@ from bracket.dataset.cull import (
     MANIFEST_FILENAME as CULL_MANIFEST_FILENAME,
     CullManifestError,
     load_cull_manifest,
+    render_aitk_folder_toml,
     render_musubi_toml,
     render_sd_scripts_toml,
     require_kind,
@@ -495,14 +496,20 @@ def _start_session_impl(
                     message=f"cull-dataset rejected: {e}",
                 )
             dataset_source = None  # musubi TOML is final — skip build_subset
-        else:  # music — no dataset path renders this yet (P0-5 audio)
-            return StartSessionResponse(
-                status="bad_request",
-                message=(
-                    "kind='music' cull exports are not wired into the "
-                    "ai-toolkit dataset path yet."
-                ),
+        else:  # music — folder-pointer TOML for the ai-toolkit bridge
+            if not full_dataset:
+                return StartSessionResponse(
+                    status="bad_request",
+                    message=(
+                        "images_per_dataset subsetting is not supported for "
+                        "kind='music' cull exports; set it to 0 (full "
+                        "dataset)."
+                    ),
+                )
+            subset_toml = render_aitk_folder_toml(
+                cull_manifest, out / "cull" / "cull_dataset.toml",
             )
+            dataset_source = None  # folder TOML is final — skip build_subset
 
     if not is_cull or dataset_source is not None:
         try:

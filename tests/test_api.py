@@ -226,6 +226,38 @@ def test_session_start_rejects_incompatible_cull_kind(
     assert "incompatible" in res.json()["message"]
 
 
+def test_session_start_music_cull_reaches_dataset_wiring(
+    client: TestClient, tmp_path: Path,
+) -> None:
+    """A music cull export aimed at YuE2 passes the kind gate and reaches
+    the aitk folder wiring — proven by hitting the subsetting check (which
+    sits AFTER the old 'not wired' rejection) instead of 'not wired'."""
+    from tests.test_cull_dataset import make_export
+
+    export = tmp_path / "export"
+    make_export(export, kind="music")
+    aitk = tmp_path / "ai-toolkit"
+    aitk.mkdir()
+    (aitk / "run.py").write_text("# stub\n", encoding="utf-8")
+    (tmp_path / "python.exe").write_bytes(b"")
+    body = {
+        "family": "YuE2", "training_type": "LoRA",
+        "dataset_toml": str(export / "cull-dataset.json"),
+        "output_dir": str(tmp_path / "out"),
+        "images_per_dataset": 5,  # subsetting unsupported for music exports
+        "preset_field_values": {
+            "model_name_or_path": "Comfy-Org/YuE2",
+            "aitk_dir": str(aitk),
+            "venv_python": str(tmp_path / "python.exe"),
+        },
+    }
+    res = client.post("/api/session/start", json=body)
+    assert res.status_code == 400
+    msg = res.json()["message"]
+    assert "not wired" not in msg
+    assert "subsetting" in msg
+
+
 def test_session_start_rejects_bad_cull_manifest(
     client: TestClient, tmp_path: Path,
 ) -> None:
