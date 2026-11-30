@@ -208,6 +208,11 @@ class ModelPreset:
     fields: tuple[FieldSpec, ...] = ()
     notes: str = ""             # markdown shown in UI
     needs_pre_cache: bool = False  # informational; the trainer's own session_setup_commands does the work
+    # Which cull-dataset v1 kinds this preset can train from (contract rule
+    # 6: an incompatible kind is rejected at session start). Most presets
+    # train plain images; edit presets add image_edit; video presets take
+    # video/video_ref; audio presets take music.
+    accepted_kinds: tuple[str, ...] = ("image",)
 
 
 # Each entry below is one (model, training-type) we explicitly support today.
@@ -828,6 +833,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="flux1-kontext-lora",
+        accepted_kinds=("image_edit", "image"),
         model_family="Flux.1-Kontext",
         training_type="LoRA",
         display_name="Flux.1-Kontext · LoRA",
@@ -926,6 +932,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="qwen-image-edit-lora",
+        accepted_kinds=("image_edit", "image"),
         model_family="Qwen-Image-Edit",
         training_type="LoRA",
         display_name="Qwen-Image-Edit · LoRA",
@@ -1036,6 +1043,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── HunyuanVideo ───────────────────────────
     ModelPreset(
         id="hunyuan-video-lora",
+        accepted_kinds=("video", "image"),
         model_family="HunyuanVideo",
         training_type="LoRA",
         display_name="HunyuanVideo 13B · LoRA",
@@ -1073,6 +1081,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="hunyuan-video-full",
+        accepted_kinds=("video", "image"),
         model_family="HunyuanVideo",
         training_type="Full FT",
         display_name="HunyuanVideo 13B · Full FT",
@@ -1104,6 +1113,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── HunyuanVideo 1.5 ───────────────────────────
     ModelPreset(
         id="hunyuan-video-15-lora",
+        accepted_kinds=("video", "image"),
         model_family="HunyuanVideo 1.5",
         training_type="LoRA",
         display_name="HunyuanVideo 1.5 · LoRA",
@@ -1145,6 +1155,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── Wan ───────────────────────────
     ModelPreset(
         id="wan22-lora",
+        accepted_kinds=("video", "image"),
         model_family="Wan 2.2",
         training_type="LoRA",
         display_name="Wan 2.2 · LoRA",
@@ -1187,6 +1198,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="wan21-lora",
+        accepted_kinds=("video", "image"),
         model_family="Wan 2.1",
         training_type="LoRA",
         display_name="Wan 2.1 · LoRA",
@@ -1218,6 +1230,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── Kandinsky 5 ───────────────────────────
     ModelPreset(
         id="kandinsky5-lora",
+        accepted_kinds=("video", "image"),
         model_family="Kandinsky 5",
         training_type="LoRA",
         display_name="Kandinsky 5 · LoRA",
@@ -1326,6 +1339,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── LTX-2 (native ltx-trainer) ───────────────────────────
     ModelPreset(
         id="ltx2-t2v-lora",
+        accepted_kinds=("video",),
         model_family="LTX-2",
         training_type="LoRA",
         display_name="LTX-2 · T2V LoRA",
@@ -1358,6 +1372,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="ltx2-i2v-lora",
+        accepted_kinds=("video",),
         model_family="LTX-2",
         training_type="LoRA",
         display_name="LTX-2 · I2V LoRA",
@@ -1391,6 +1406,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── FramePack ───────────────────────────
     ModelPreset(
         id="framepack-lora",
+        accepted_kinds=("video", "image"),
         model_family="FramePack",
         training_type="LoRA",
         display_name="FramePack · LoRA",
@@ -1542,6 +1558,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────── ai-toolkit · video (LTX-2.5, MiniMax-H3) ───────────────
     ModelPreset(
         id="aitk-ltx25-lora",
+        accepted_kinds=("video",),
         model_family="LTX-2.5",
         training_type="LoRA",
         display_name="LTX-2.5 · LoRA (ai-toolkit)",
@@ -1577,6 +1594,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-minimax-h3-lora",
+        accepted_kinds=("video",),
         model_family="MiniMax-H3",
         training_type="LoRA",
         display_name="MiniMax-H3 · LoRA (ai-toolkit)",
@@ -1615,6 +1633,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-minimax-h3-ref2va-lora",
+        accepted_kinds=("video_ref", "video"),
         model_family="MiniMax-H3 Ref2VA",
         training_type="LoRA",
         display_name="MiniMax-H3 Ref2VA · LoRA (ai-toolkit)",
@@ -1648,6 +1667,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────── ai-toolkit · audio (ACE-Step music) ───────────────
     ModelPreset(
         id="aitk-ace-step-15-lora",
+        accepted_kinds=("music",),
         model_family="ACE-Step 1.5",
         training_type="LoRA",
         display_name="ACE-Step 1.5 (music) · LoRA (ai-toolkit)",
@@ -1680,6 +1700,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-ace-step-15-xl-lora",
+        accepted_kinds=("music",),
         model_family="ACE-Step 1.5 XL",
         training_type="LoRA",
         display_name="ACE-Step 1.5 XL (music) · LoRA (ai-toolkit)",

@@ -198,6 +198,61 @@ def test_session_start_component_preflight_rejects_missing_file(
     assert "pretrained_model" in payload["message"]
 
 
+def test_session_start_rejects_incompatible_cull_kind(
+    client: TestClient, tmp_path: Path,
+) -> None:
+    """A video cull export aimed at an image-only preset (SDXL) must be
+    rejected at session start naming the kind (contract rule 6)."""
+    from tests.test_cull_dataset import make_export
+
+    export = tmp_path / "export"
+    make_export(export, kind="video")
+    sd = tmp_path / "sd-scripts"
+    sd.mkdir()
+    (sd / "sdxl_train_network.py").write_text("# stub\n", encoding="utf-8")
+    body = {
+        "family": "SDXL", "training_type": "LoRA",
+        "dataset_toml": str(export / "cull-dataset.json"),
+        "output_dir": str(tmp_path / "out"),
+        "preset_field_values": {
+            "pretrained_model": "stabilityai/stable-diffusion-xl-base-1.0",
+            "sd_scripts_dir": str(sd),
+            "venv_python": str(tmp_path / "python.exe"),
+        },
+    }
+    (tmp_path / "python.exe").write_bytes(b"")
+    res = client.post("/api/session/start", json=body)
+    assert res.status_code == 400
+    assert "incompatible" in res.json()["message"]
+
+
+def test_session_start_rejects_bad_cull_manifest(
+    client: TestClient, tmp_path: Path,
+) -> None:
+    export = tmp_path / "export"
+    export.mkdir()
+    (export / "cull-dataset.json").write_text(
+        '{"format": "cull-dataset", "version": 99, "kind": "image", "items": []}',
+        encoding="utf-8",
+    )
+    sd = tmp_path / "sd-scripts"
+    sd.mkdir()
+    (sd / "sdxl_train_network.py").write_text("# stub\n", encoding="utf-8")
+    body = {
+        "family": "SDXL", "training_type": "LoRA",
+        "dataset_toml": str(export),
+        "output_dir": str(tmp_path / "out"),
+        "preset_field_values": {
+            "pretrained_model": "stabilityai/stable-diffusion-xl-base-1.0",
+            "sd_scripts_dir": str(sd), "venv_python": str(tmp_path / "py.exe"),
+        },
+    }
+    (tmp_path / "py.exe").write_bytes(b"")
+    res = client.post("/api/session/start", json=body)
+    assert res.status_code == 400
+    assert "version" in res.json()["message"]
+
+
 def test_session_start_with_invalid_input_returns_400(client: TestClient) -> None:
     body = {
         "family": "SDXL",

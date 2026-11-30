@@ -70,6 +70,14 @@ from bracket.api.schemas import (
     TriggerUpdateOut,
     UpdateStatusOut,
 )
+from bracket.dataset.cull import (
+    MANIFEST_FILENAME as CULL_MANIFEST_FILENAME,
+    CullManifestError,
+    load_cull_manifest,
+    render_musubi_toml,
+    render_sd_scripts_toml,
+    require_kind,
+)
 from bracket.dataset.subset import DatasetSubsetSpec, build_subset
 from bracket.judge.lmstudio import LMStudioJudge, LMStudioJudgeConfig
 from bracket.orchestrator.finals import run_finals_stage
@@ -428,21 +436,90 @@ def _start_session_impl(
     out.mkdir(parents=True, exist_ok=True)
     subset_dir = out / "subset"
     full_dataset = int(req.images_per_dataset) <= 0
-    try:
-        subset_toml = build_subset(
-            source_toml=Path(req.dataset_toml).expanduser(),
-            target_dir=subset_dir,
-            spec=DatasetSubsetSpec(
-                images_per_dataset=0 if full_dataset else int(req.images_per_dataset),
-                seed=0,
-                copy_files=not full_dataset,
-            ),
-        )
-    except Exception as e:  # noqa: BLE001
-        return StartSessionResponse(
-            status="bad_request",
-            message=f"Dataset subset failed: {type(e).__name__}: {e}",
-        )
+
+    # cull-dataset v1 export (contract): ``dataset_toml`` may name the
+    # ``cull-dataset.json`` manifest or the export directory. Bracket renders
+    # the trainer config into the SESSION directory and never edits the
+    # export. kind=image flows through the normal subset pipeline; the other
+    # kinds render a musubi TOML+JSONL directly (subsetting unsupported).
+    dataset_source = Path(req.dataset_toml).expanduser()
+    is_cull = dataset_source.name == CULL_MANIFEST_FILENAME or (
+        dataset_source.is_dir()
+        and (dataset_source / CULL_MANIFEST_FILENAME).is_file()
+    )
+    if is_cull:
+        try:
+            cull_manifest = load_cull_manifest(dataset_source)
+            require_kind(
+                cull_manifest, preset.accepted_kinds, preset=preset.id,
+            )
+        except CullManifestError as e:
+            return StartSessionResponse(
+                status="bad_request", message=f"cull-dataset rejected: {e}",
+            )
+        if cull_manifest.kind == "image":
+            # Render the nested TOML and continue through build_subset below
+            # so per-class caps still work.
+            dataset_source = render_sd_scripts_toml(
+                cull_manifest, out / "cull_dataset.toml",
+                resolution=[1024, 1024], batch_size=1,
+            )
+        elif cull_manifest.kind in ("image_edit", "video", "video_ref"):
+            if not full_dataset:
+                return StartSessionResponse(
+                    status="bad_request",
+                    message=(
+                        "images_per_dataset subsetting is not supported for "
+                        f"kind={cull_manifest.kind!r} cull exports yet; set "
+                        "it to 0 (full dataset)."
+                    ),
+                )
+            if cull_manifest.kind in ("video", "video_ref") and not req.target_frames:
+                return StartSessionResponse(
+                    status="bad_request",
+                    message=(
+                        "video cull exports need target_frames (per-family "
+                        "clip rules: MiniMax-H3 17n+5, LTX-2 8n+1, "
+                        "Wan/Hunyuan 4n+1)."
+                    ),
+                )
+            try:
+                subset_toml = render_musubi_toml(
+                    cull_manifest, out / "cull",
+                    resolution=[768, 768], batch_size=1,
+                    target_frames=list(req.target_frames or []) or None,
+                )
+            except CullManifestError as e:
+                return StartSessionResponse(
+                    status="bad_request",
+                    message=f"cull-dataset rejected: {e}",
+                )
+            dataset_source = None  # musubi TOML is final — skip build_subset
+        else:  # music — no dataset path renders this yet (P0-5 audio)
+            return StartSessionResponse(
+                status="bad_request",
+                message=(
+                    "kind='music' cull exports are not wired into the "
+                    "ai-toolkit dataset path yet."
+                ),
+            )
+
+    if not is_cull or dataset_source is not None:
+        try:
+            subset_toml = build_subset(
+                source_toml=dataset_source,
+                target_dir=subset_dir,
+                spec=DatasetSubsetSpec(
+                    images_per_dataset=0 if full_dataset else int(req.images_per_dataset),
+                    seed=0,
+                    copy_files=not full_dataset,
+                ),
+            )
+        except Exception as e:  # noqa: BLE001
+            return StartSessionResponse(
+                status="bad_request",
+                message=f"Dataset subset failed: {type(e).__name__}: {e}",
+            )
 
     sp = Path(req.sample_prompts).expanduser() if req.sample_prompts.strip() else None
     sp_ood = (
