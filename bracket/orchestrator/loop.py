@@ -14,7 +14,7 @@ import logging
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable, Optional
+from typing import Any, Callable, Mapping, Optional
 
 from bracket.dataset.validator import validate_dataset_toml
 from bracket.frame import LossFrame
@@ -318,6 +318,12 @@ def orchestrate(
     seeds_per_config: int = 1,
     skip_baseline: bool = False,
     n_curated: Optional[int] = None,
+    # P0-6 — exact single-run mode. When set, the session runs EXACTLY one
+    # configuration: the trainer's baseline overlaid with these knobs, used
+    # VERBATIM (no search-space clamping), once per seed. Baseline, curated
+    # warm-start, the search controller and ``budget_runs`` are all skipped.
+    # Unknown keys are rejected. Ledger rows carry role="exact".
+    exact_config: Optional[Mapping[str, Any]] = None,
     mirror_stdout: bool = False,
     sample_prompts: Optional[Path] = None,
     sample_prompts_ood: Optional[Path] = None,
@@ -514,6 +520,59 @@ def orchestrate(
                     f"session setup step {sid} failed with exit code {result.exit_code}; "
                     f"see {result.log_path}"
                 )
+
+    # ── P0-6: exact single-run mode ──
+    if exact_config is not None:
+        baseline_knobs = trainer.baseline_config().to_dict()
+        unknown = sorted(set(exact_config) - set(baseline_knobs))
+        if unknown:
+            raise ValueError(
+                f"exact_config has keys the trainer does not know: {unknown}. "
+                f"Valid keys: {sorted(baseline_knobs)}"
+            )
+        exact_knobs = {**baseline_knobs, **dict(exact_config)}
+        # VERBATIM by design: no clamp_config_to_overrides, no space.validate.
+        config = trainer.config_from_dict(exact_knobs)
+        config_dict = config.to_dict()
+        cfg_id = config_id(config_dict)
+        exact_disqualified = 0
+        for seed_idx in range(seeds_per_config):
+            seed = base_seed + seed_idx
+            run_id = _make_run_id("exact", 0, seed_idx)
+            run_dir = runs_dir / run_id
+            run_dir.mkdir(parents=True, exist_ok=True)
+            logger.info("running exact config %s seed=%d: %s", run_id, seed, config_dict)
+            result, score, live_frames = _execute_one(
+                trainer=trainer, config=config, dataset_toml=dataset_toml,
+                max_steps=max_steps_per_run, seed=seed, run_dir=run_dir,
+                launcher=launcher, scorer=scorer, run_id=run_id,
+                sample_prompts=effective_sample_prompts,
+                sample_every_n_steps=sample_every_n_steps,
+                judge_prompts=judge_prompts, n_in_dist_prompts=n_in_dist_prompts,
+                pruner=pruner,
+            )
+            if pruner is not None and not result.killed_by_pruner:
+                pruner.record_completed(live_frames)
+            entry = _record(
+                ledger, run_id=run_id, role="exact", cfg_id=cfg_id,
+                config_dict=config_dict, seed=seed, seed_idx=seed_idx,
+                result=result, score=score,
+                trainer_name=trainer.name, search_space_name=space.name,
+            )
+            history.append(entry)
+            if score.disqualified:
+                exact_disqualified += 1
+            logger.info("exact seed=%d score=%s dq=%s", seed_idx, score.score, score.disqualified)
+        exact_entries = [h for h in history if h.run_id.startswith("exact-")]
+        return OrchestrationResult(
+            session_dir=output_dir,
+            ledger_path=ledger.path,
+            history=history,
+            baseline_entry=None,
+            best_entry=_pick_best_by_config(exact_entries),
+            n_completed=len(exact_entries),
+            n_disqualified=exact_disqualified,
+        )
 
     # Decide whether the baseline has already been recorded.
     seen_config_ids = {

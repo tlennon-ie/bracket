@@ -131,6 +131,70 @@ def test_orchestrator_runs_baseline_then_candidates_and_picks_best(tmp_path: Pat
     assert rows[0]["role"] == "baseline"
 
 
+def test_orchestrator_exact_config_runs_single_config_verbatim(tmp_path: Path):
+    """P0-6: exact_config runs EXACTLY one user-specified config — no
+    baseline, no curated, no search — with the values used verbatim, even
+    outside the declared search-space bounds (0.9 > FloatKnob high=0.5)."""
+    trainer = MockTrainer()
+    result = orchestrate(
+        trainer=trainer,
+        dataset_toml=tmp_path / "ds.toml",
+        output_dir=tmp_path / "session",
+        controller=RandomSearch(seed=1),
+        budget_runs=5,  # must be ignored entirely
+        max_steps_per_run=80,
+        max_wall_seconds_per_run=60,
+        seeds_per_config=2,
+        exact_config={"target_loss": 0.9},
+    )
+    assert result.n_completed == 2  # one config × two seeds, nothing else
+    assert result.baseline_entry is None
+    assert result.best_entry is not None
+    assert result.best_entry.config["target_loss"] == 0.9
+    import json
+    rows = [json.loads(line)
+            for line in result.ledger_path.read_text(encoding="utf-8").splitlines()
+            if line.strip()]
+    assert len(rows) == 2
+    for row in rows:
+        assert row["role"] == "exact"
+        assert row["config"]["target_loss"] == 0.9
+
+
+def test_orchestrator_exact_config_rejects_unknown_keys(tmp_path: Path):
+    trainer = MockTrainer()
+    with pytest.raises(ValueError, match="not_a_knob"):
+        orchestrate(
+            trainer=trainer,
+            dataset_toml=tmp_path / "ds.toml",
+            output_dir=tmp_path / "session",
+            controller=RandomSearch(seed=1),
+            budget_runs=1,
+            max_steps_per_run=80,
+            max_wall_seconds_per_run=60,
+            exact_config={"not_a_knob": 123},
+        )
+
+
+def test_orchestrator_exact_config_fills_unspecified_from_baseline(tmp_path: Path):
+    """Keys the user leaves out come from the trainer's baseline config."""
+    trainer = MockTrainer()
+    result = orchestrate(
+        trainer=trainer,
+        dataset_toml=tmp_path / "ds.toml",
+        output_dir=tmp_path / "session",
+        controller=RandomSearch(seed=1),
+        budget_runs=1,
+        max_steps_per_run=80,
+        max_wall_seconds_per_run=60,
+        seeds_per_config=1,
+        exact_config={},
+    )
+    assert result.n_completed == 1
+    assert result.best_entry is not None
+    assert result.best_entry.config["target_loss"] == 0.45  # baseline value
+
+
 class _MockTrainerWithCurated(MockTrainer):
     """MockTrainer + a fixed list of curated configs for warm-start tests."""
 

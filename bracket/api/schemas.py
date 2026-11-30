@@ -14,7 +14,7 @@ Conventions:
 
 from __future__ import annotations
 
-from typing import Optional
+from typing import Any, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -198,6 +198,15 @@ class StartSessionRequest(_Base):
     # set (rung-1 entries are recorded under non-reporting roles).
     enable_divergence_killer: bool = True
     enable_two_rung_asha: bool = False
+
+    # P0-6 — exact single-run mode. When set, the session trains EXACTLY one
+    # configuration: the trainer's baseline overlaid with these knobs, used
+    # verbatim (no search-space clamping; values outside the declared knob
+    # ranges are allowed). No baseline, curated warm-start or search runs;
+    # ``budget`` is ignored; ``seeds`` still applies. Keys must be knob names
+    # from the trainer's config (unknown keys are rejected). Ledger rows
+    # carry ``role="exact"``. None (default) = normal search behaviour.
+    exact_config: Optional[dict[str, Any]] = None
 
     # Multi-objective optimisation. Single-element list (default) = legacy
     # scalar TPE optimisation. Two-element list of valid score-component

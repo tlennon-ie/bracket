@@ -533,6 +533,7 @@ def _start_session_impl(
             use_history_priors=bool(getattr(req, "use_history_priors", False)),
             enable_divergence_killer=bool(req.enable_divergence_killer),
             enable_two_rung_asha=bool(req.enable_two_rung_asha),
+            exact_config=req.exact_config,
             on_launcher_ready=_register_launcher,
         )
 
