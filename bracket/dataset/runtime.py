@@ -22,13 +22,51 @@ injects batch_size — the source is already in the right shape.
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 from typing import Optional
 
 import toml
 
+logger = logging.getLogger("bracket.dataset")
+
+# The musubi-tuner dataset schema, transcribed from the pinned checkout's
+# ConfigSanitizer (src/musubi_tuner/dataset/config_utils.py). musubi's
+# validator is STRICT: an unknown key anywhere rejects the whole config, so
+# the converter must emit exactly this vocabulary and nothing else.
+#
+# [general] accepts only the "ascendable" keys.
+_MUSUBI_GENERAL_KEYS = frozenset({
+    "caption_extension", "batch_size", "num_repeats", "resolution",
+    "enable_bucket", "bucket_no_upscale",
+})
+# Per-[[datasets]] block: ascendable + image-distinct + video-distinct keys.
+_MUSUBI_DATASET_KEYS = _MUSUBI_GENERAL_KEYS | frozenset({
+    # image-distinct
+    "image_directory", "image_jsonl_file", "cache_directory",
+    "control_directory", "multiple_target", "fp_latent_window_size",
+    "fp_1f_clean_indices", "fp_1f_target_index", "fp_1f_no_post",
+    "no_resize_control", "control_resolution",
+    # video-distinct
+    "video_directory", "video_jsonl_file", "target_frames",
+    "frame_extraction", "frame_stride", "frame_sample", "max_frames",
+    "source_fps",
+})
+
 
 # ─────────────────────────────── conversion ───────────────────────────────
+
+
+def _filter_musubi_keys(block: dict, allowed: frozenset, where: str) -> dict:
+    """Keep only musubi-legal keys; log what gets dropped (never silent)."""
+    kept = {k: v for k, v in block.items() if k in allowed}
+    dropped = sorted(set(block) - set(kept))
+    if dropped:
+        logger.warning(
+            "musubi conversion dropped keys not in musubi's %s schema: %s",
+            where, ", ".join(dropped),
+        )
+    return kept
 
 
 def _to_musubi_flat(data: dict) -> dict:
@@ -36,37 +74,42 @@ def _to_musubi_flat(data: dict) -> dict:
 
     Each dataset+subset combination becomes one musubi `[[datasets]]` block
     with `image_directory` (note: NOT `image_dir`) and `num_repeats`.
-    Dataset-level keys (resolution, bucket settings) are dropped here because
-    musubi reads them from the [general] section instead.
+    Shared dataset-level keys (resolution, bucket toggles) hoist into
+    [general]; per-subset musubi keys (cache_directory, control_directory,
+    JSONL references, the video keys) are carried through. Keys musubi's
+    strict validator would reject (sd-scripts-only options, min/max bucket
+    reso, network_multiplier, …) are dropped WITH a logged warning.
     """
-    out_general = dict(data.get("general", {}))
-    # Hoist dataset-level config that musubi expects in [general]
+    out_general = _filter_musubi_keys(
+        dict(data.get("general", {})), _MUSUBI_GENERAL_KEYS, "[general]",
+    )
     out_datasets: list[dict] = []
     for ds in data.get("datasets", []):
-        # Promote dataset-level keys into general (last write wins).
+        # Promote shared dataset-level keys into general (first write wins).
         for hoist_key in ("resolution", "batch_size", "enable_bucket",
-                          "bucket_no_upscale", "min_bucket_reso",
-                          "max_bucket_reso", "bucket_reso_steps"):
+                          "bucket_no_upscale"):
             if hoist_key in ds:
                 out_general.setdefault(hoist_key, ds[hoist_key])
         if "subsets" in ds:
             for sub in ds["subsets"]:
                 if "image_dir" not in sub and "image_directory" not in sub:
                     continue
-                image_dir = sub.get("image_dir") or sub.get("image_directory")
-                flat = {
-                    "image_directory": image_dir,
-                    "num_repeats": int(sub.get("num_repeats", 1)),
-                }
-                if "caption_extension" in sub:
-                    flat["caption_extension"] = sub["caption_extension"]
-                out_datasets.append(flat)
+                flat = dict(sub)
+                if "image_dir" in flat:
+                    flat["image_directory"] = flat.pop("image_dir")
+                flat["num_repeats"] = int(flat.get("num_repeats", 1))
+                out_datasets.append(_filter_musubi_keys(
+                    flat, _MUSUBI_DATASET_KEYS, "[[datasets]]",
+                ))
         else:
-            # Already flat; pass through (rename image_dir → image_directory if present)
+            # Already flat; pass through (rename image_dir → image_directory
+            # if present) keeping every musubi-legal key, incl. video keys.
             flat = dict(ds)
             if "image_dir" in flat and "image_directory" not in flat:
                 flat["image_directory"] = flat.pop("image_dir")
-            out_datasets.append(flat)
+            out_datasets.append(_filter_musubi_keys(
+                flat, _MUSUBI_DATASET_KEYS, "[[datasets]]",
+            ))
     return {"general": out_general, "datasets": out_datasets}
 
 

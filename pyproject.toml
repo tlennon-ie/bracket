@@ -84,4 +84,5 @@ asyncio_mode = "auto"
 testpaths = ["tests"]
 markers = [
     "websocket: WebSocket integration tests (deselect with '-m \"not websocket\"').",
+    "vendored: slow checks against the pinned vendored trainers (need BRACKET_* env; skip otherwise).",
 ]
