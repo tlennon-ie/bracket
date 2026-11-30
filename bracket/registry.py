@@ -266,6 +266,7 @@ def _build_flux2_klein_lora(**kw: Any) -> Trainer:
         dit_path=kw["dit_path"],
         vae_path=kw["vae_path"],
         text_encoder_path=kw["text_encoder_path"],
+        model_version=kw.get("model_version") or "klein-9b",
         vram_gb=kw.get("vram_gb"),
     )
 
@@ -662,18 +663,31 @@ PRESETS: tuple[ModelPreset, ...] = (
             ),
             _VAE_FIELD,
             FieldSpec(
-                name="text_encoder_path", label="Text encoder (Mistral-3-Small) *",
-                default=_DEFAULT_MISTRAL3_TE_PATH,
+                name="text_encoder_path", label="Text encoder (Qwen3) *",
+                default=_DEFAULT_QWEN3_TE_PATH,
                 required=True, kind="path",
-                help="Set BRACKET_MISTRAL3_TE_PATH to change the default.",
+                help=(
+                    "Klein uses a Qwen3 text encoder (8B for the 9B DiT, 4B for "
+                    "the 4B DiT) — NOT Mistral-3 (that's FLUX.2-dev). Set "
+                    "BRACKET_QWEN3_TE_PATH to change the default."
+                ),
+            ),
+            FieldSpec(
+                name="model_version", label="Klein model version *",
+                default="klein-9b", required=True, kind="string",
+                help=(
+                    "musubi --model_version: klein-4b, klein-base-4b, klein-9b "
+                    "or klein-base-9b. Must match the DiT weights; musubi "
+                    "otherwise defaults to the 32B 'dev' architecture."
+                ),
             ),
             _MUSUBI_DIR_FIELD,
             _VENV_PYTHON_FIELD,
         ),
         notes=(
-            "Wraps `musubi-tuner/flux_2_train_network.py`. Flux-2-Klein 9B fp8 "
-            "is much smaller than the 32B flagship — comfortably fits 5090 VRAM. "
-            "Mistral-3-Small as the text encoder. Pre-cache runs automatically."
+            "Wraps `musubi-tuner/flux_2_train_network.py`. Flux-2-Klein 9B is "
+            "much smaller than the 32B flagship — comfortably fits 5090 VRAM. "
+            "Qwen3 as the text encoder. Pre-cache runs automatically."
         ),
         needs_pre_cache=True,
     ),

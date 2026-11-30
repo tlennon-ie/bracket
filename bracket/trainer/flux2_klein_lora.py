@@ -39,6 +39,13 @@ from bracket.trainer.base import (
     make_accelerate_launch_prefix, make_subprocess_env, resolve_save_every_n_steps,
 )
 
+# Klein entries of musubi's FLUX2_MODEL_INFO (flux_2/flux2_utils.py). The
+# scripts' --model_version DEFAULTS TO "dev" (the 32B flagship), so every
+# Klein command must pass it explicitly or the wrong architecture is built.
+KLEIN_MODEL_VERSIONS = (
+    "klein-4b", "klein-base-4b", "klein-9b", "klein-base-9b",
+)
+
 
 @dataclass
 class Flux2KleinLoRAConfig(TrainerConfig):
@@ -70,6 +77,7 @@ class Flux2KleinLoRATrainer(Trainer):
         dit_path: str,
         vae_path: str,
         text_encoder_path: str,
+        model_version: str = "klein-9b",
         vram_gb: Optional[float] = None,
     ) -> None:
         self.musubi_dir = Path(musubi_dir).resolve()
@@ -77,6 +85,12 @@ class Flux2KleinLoRATrainer(Trainer):
         self.dit_path = dit_path
         self.vae_path = vae_path
         self.text_encoder_path = text_encoder_path
+        if model_version not in KLEIN_MODEL_VERSIONS:
+            raise ValueError(
+                f"model_version must be one of {KLEIN_MODEL_VERSIONS}, "
+                f"got {model_version!r}"
+            )
+        self.model_version = model_version
         self.train_script = self.musubi_dir / "src" / "musubi_tuner" / "flux_2_train_network.py"
         if not self.train_script.exists():
             self.train_script = self.musubi_dir / "flux_2_train_network.py"
@@ -197,6 +211,7 @@ class Flux2KleinLoRATrainer(Trainer):
             cache_te_module="musubi_tuner.flux_2_cache_text_encoder_outputs",
             vae_path=self.vae_path,
             text_encoder_path=self.text_encoder_path,
+            extra_args=["--model_version", self.model_version],
         )
 
     def prepare_run(
@@ -235,6 +250,7 @@ class Flux2KleinLoRATrainer(Trainer):
             "--dit", self.dit_path,
             "--vae", self.vae_path,
             "--text_encoder", self.text_encoder_path,
+            "--model_version", self.model_version,
             "--dataset_config", str(run_toml),
             "--output_dir", str(output_dir),
             "--output_name", "candidate",
