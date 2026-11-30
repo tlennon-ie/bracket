@@ -73,6 +73,7 @@ from bracket.api.schemas import (
 from bracket.dataset.subset import DatasetSubsetSpec, build_subset
 from bracket.judge.lmstudio import LMStudioJudge, LMStudioJudgeConfig
 from bracket.orchestrator.finals import run_finals_stage
+from bracket.preflight import preflight_component_paths
 from bracket.orchestrator.loop import OrchestrationResult, orchestrate
 from bracket.proof.report import generate_report
 from bracket.registry import (
@@ -352,6 +353,17 @@ def _start_session_impl(
         return StartSessionResponse(
             status="bad_request",
             message="Missing required fields: " + ", ".join(missing),
+        )
+
+    # Component preflight (P0-4): every named component file must exist and,
+    # for safetensors, carry a parseable header — fail HERE naming the field
+    # and file, not minutes into a run (subprocesses are offline by default,
+    # so a missing file can no longer be papered over by a silent download).
+    problems = preflight_component_paths(fields, field_values)
+    if problems:
+        return StartSessionResponse(
+            status="bad_request",
+            message="Component preflight failed: " + "; ".join(problems),
         )
 
     # Reject NUL bytes in the user-supplied local paths before they reach the

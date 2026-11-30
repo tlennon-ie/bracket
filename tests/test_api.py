@@ -170,6 +170,34 @@ def test_session_start_full_dataset_still_normalises_toml(
         assert captured["spec"].copy_files is False
 
 
+def test_session_start_component_preflight_rejects_missing_file(
+    client: TestClient, tmp_path: Path,
+) -> None:
+    """A preset field pointing at a nonexistent component file must fail at
+    start with a message naming the field — before trainer construction."""
+    toml_path = tmp_path / "dataset.toml"
+    toml_path.write_text("[general]\nresolution = 1024\n", encoding="utf-8")
+    # SDXL · LoRA takes pretrained_model + sd_scripts_dir + venv_python.
+    sd = tmp_path / "sd-scripts"
+    sd.mkdir()
+    body = {
+        "family": "SDXL", "training_type": "LoRA",
+        "dataset_toml": str(toml_path),
+        "output_dir": str(tmp_path / "out"),
+        "preset_field_values": {
+            "pretrained_model": str(tmp_path / "missing-base.safetensors"),
+            "sd_scripts_dir": str(sd),
+            "venv_python": str(tmp_path / "missing-python.exe"),
+        },
+    }
+    res = client.post("/api/session/start", json=body)
+    assert res.status_code == 400
+    payload = res.json()
+    assert payload["status"] == "bad_request"
+    assert "preflight" in payload["message"].lower()
+    assert "pretrained_model" in payload["message"]
+
+
 def test_session_start_with_invalid_input_returns_400(client: TestClient) -> None:
     body = {
         "family": "SDXL",
