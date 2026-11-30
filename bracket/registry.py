@@ -1759,7 +1759,7 @@ PRESETS: tuple[ModelPreset, ...] = (
         ),
         needs_pre_cache=False,
     ),
-    # ─────────────────── ai-toolkit P2 additions (unproven) ───────────────────
+    # ──────── ai-toolkit P2 additions (proven 2026-11-30 except wan22_5b) ────────
     ModelPreset(
         id="aitk-flux3-klein-lora",
         dataset_style="sidecar_folder",
@@ -1783,7 +1783,7 @@ PRESETS: tuple[ModelPreset, ...] = (
         notes=(
             "ai-toolkit `arch: flux3` — int8 ConvRot quantize for DiT and TE, "
             "shift timesteps, `match_target_res`. Plain captions (8192 tok). "
-            "UNPROVEN: no verified training run yet."
+            "Proven 2026-11-30: 10-step run saved a 77 MB LoRA (516 tensors)."
         ),
         needs_pre_cache=False,
     ),
@@ -1810,8 +1810,8 @@ PRESETS: tuple[ModelPreset, ...] = (
         notes=(
             "ai-toolkit `arch: moss_image`. The CFG negative branch skips DiT "
             "block 22, and the LoRA excludes `layers.22.` to preserve that "
-            "contrast. Plain captions (4096 tok). UNPROVEN: no verified "
-            "training run yet."
+            "contrast. Plain captions (4096 tok). Proven 2026-11-30: 10-step "
+            "run saved a 69 MB LoRA (492 tensors, none on layers.22)."
         ),
         needs_pre_cache=False,
     ),
@@ -1838,7 +1838,7 @@ PRESETS: tuple[ModelPreset, ...] = (
         notes=(
             "ai-toolkit `arch: qwen_image_2`. One model: trains edits when "
             "the dataset has control paths, plain T2I when it doesn't. "
-            "UNPROVEN: no verified training run yet."
+            "Proven 2026-11-30: 10-step run saved a 76 MB LoRA (384 tensors)."
         ),
         needs_pre_cache=False,
     ),
@@ -1890,8 +1890,8 @@ PRESETS: tuple[ModelPreset, ...] = (
         notes=(
             "ai-toolkit `arch: yue2`. YuE2 caption layout (style tags + "
             "`[Lyrics]` sections) — do NOT feed ACE-Step tagged captions. "
-            "Loss-only scoring: the VLM judge cannot hear audio. UNPROVEN: "
-            "no verified training run yet."
+            "Loss-only scoring: the VLM judge cannot hear audio. Proven "
+            "2026-11-30 via a cull music export: 56 MB LoRA (448 tensors)."
         ),
         needs_pre_cache=False,
     ),
