@@ -241,6 +241,27 @@ def test_quantization_rejects_unknown_value(fake_ltx_trainer_dir: Path):
         )
 
 
+def test_dataset_json_lives_outside_preprocessed_root(
+    fake_ltx_trainer_dir: Path, tmp_path: Path,
+):
+    """v1.6 refuses to preprocess a populated root with no manifest, so the
+    bridged dataset.json must be a sibling of the root, never inside it."""
+    t = _trainer(fake_ltx_trainer_dir, "t2v")
+    _spec, data, _run = _prepare(t, tmp_path)
+    ts = data["training_strategy"]
+    root = Path(ts["data"]["preprocessed_data_root"]).resolve()
+    ds = Path(ts["data"]["dataset_file"]).resolve()
+    assert root not in ds.parents
+    # and session setup writes it there, leaving the root empty
+    source_toml = tmp_path / "ds.toml"  # written by _prepare above
+    t.session_setup_commands(dataset_toml=source_toml, run_dir=tmp_path / "r3")
+    from bracket.dataset.ltx2_dataset import (
+        dataset_json_for, preprocessed_root_for,
+    )
+    assert dataset_json_for(source_toml).is_file()
+    assert list(preprocessed_root_for(source_toml).iterdir()) == []
+
+
 def test_default_has_no_quantization(fake_ltx_trainer_dir: Path, tmp_path: Path):
     t = _trainer(fake_ltx_trainer_dir, "t2v")
     _spec, data, _run = _prepare(t, tmp_path)
