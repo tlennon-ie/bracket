@@ -275,9 +275,27 @@ def test_render_aitk_folder_toml_music(tmp_path: Path):
     assert ext == "txt"
 
 
-def test_render_aitk_folder_toml_rejects_non_music(tmp_path: Path):
+def test_render_aitk_folder_toml_video(tmp_path: Path):
+    """Video exports ride the same folder bridge — aitk's dataloader reads
+    clips from the sidecar folder; the profile supplies num_frames/fps."""
+    from bracket.dataset.aitk_dataset import image_dir_for
     from bracket.dataset.cull import render_aitk_folder_toml
 
-    mf = load_cull_manifest(make_export(tmp_path / "e", kind="image"))
-    with pytest.raises(CullManifestError, match="music"):
-        render_aitk_folder_toml(mf, tmp_path / "ds.toml")
+    mf = load_cull_manifest(make_export(tmp_path / "e", kind="video"))
+    out = render_aitk_folder_toml(mf, tmp_path / "run" / "cull_dataset.toml")
+    folder, ext = image_dir_for(out)
+    assert Path(folder) == (mf.root / "data").resolve()
+    assert ext == "txt"
+
+
+def test_render_aitk_folder_toml_rejects_other_kinds(tmp_path: Path):
+    from bracket.dataset.cull import render_aitk_folder_toml
+
+    for kind, pat in (("image", "render_sd_scripts_toml"),
+                      ("image_edit", "folder bridge"),
+                      ("video_ref", "folder bridge")):
+        controls = 1 if kind == "image_edit" else 0
+        mf = load_cull_manifest(
+            make_export(tmp_path / f"e-{kind}", kind=kind, controls=controls))
+        with pytest.raises(CullManifestError, match=pat):
+            render_aitk_folder_toml(mf, tmp_path / f"{kind}.toml")

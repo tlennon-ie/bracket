@@ -318,21 +318,28 @@ def render_sd_scripts_toml(
 # ─────────────────────────────── ai-toolkit ───────────────────────────────
 
 
+_AITK_FOLDER_KINDS = ("music", "video")
+
+
 def render_aitk_folder_toml(manifest: CullManifest, out_path: Path) -> Path:
-    """Render a folder-pointer TOML for a music export (ai-toolkit presets).
+    """Render a folder-pointer TOML for a music/video export (aitk presets).
 
     ai-toolkit's dataset block is a folder + caption extension; Bracket's
     aitk trainers extract both via ``image_dir_for()`` from an
-    sd-scripts-shaped TOML. The cull layout (``data/<id>.<ext>`` +
-    ``data/<id>.txt``) is already sidecar form, so the subset points
-    straight at the export's ``data/`` directory. Image exports go through
-    :func:`render_sd_scripts_toml` instead so per-class caps still work.
+    sd-scripts-shaped TOML, and the profile's ``dataset_extra`` supplies the
+    video knobs (num_frames / fps / do_audio). The cull layout
+    (``data/<id>.<ext>`` + ``data/<id>.txt``) is already sidecar form, so
+    the subset points straight at the export's ``data/`` directory. Image
+    exports go through :func:`render_sd_scripts_toml` instead so per-class
+    caps still work; ``image_edit``/``video_ref`` need control/reference
+    paths this bridge cannot carry and are rejected.
     """
-    if manifest.kind != "music":
+    if manifest.kind not in _AITK_FOLDER_KINDS:
         raise CullManifestError(
-            f"render_aitk_folder_toml renders only kind 'music'; got "
-            f"{manifest.kind!r} (image exports flow through "
-            "render_sd_scripts_toml)"
+            f"render_aitk_folder_toml renders kinds {_AITK_FOLDER_KINDS}; "
+            f"got {manifest.kind!r} (image flows through "
+            "render_sd_scripts_toml; image_edit/video_ref controls cannot "
+            "ride the ai-toolkit folder bridge yet)"
         )
     data_dir = manifest.root / "data"
     document = {

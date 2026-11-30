@@ -475,7 +475,21 @@ def _start_session_impl(
                         "it to 0 (full dataset)."
                     ),
                 )
-            if cull_manifest.kind in ("video", "video_ref") and not req.target_frames:
+            if preset.dataset_style == "aitk_folder":
+                # ai-toolkit reads clips straight from the sidecar folder;
+                # the profile's dataset_extra carries num_frames/fps/do_audio,
+                # so no target_frames and no musubi TOML.
+                try:
+                    subset_toml = render_aitk_folder_toml(
+                        cull_manifest, out / "cull" / "cull_dataset.toml",
+                    )
+                except CullManifestError as e:
+                    return StartSessionResponse(
+                        status="bad_request",
+                        message=f"cull-dataset rejected: {e}",
+                    )
+                dataset_source = None
+            elif cull_manifest.kind in ("video", "video_ref") and not req.target_frames:
                 return StartSessionResponse(
                     status="bad_request",
                     message=(
@@ -484,18 +498,19 @@ def _start_session_impl(
                         "Wan/Hunyuan 4n+1)."
                     ),
                 )
-            try:
-                subset_toml = render_musubi_toml(
-                    cull_manifest, out / "cull",
-                    resolution=[768, 768], batch_size=1,
-                    target_frames=list(req.target_frames or []) or None,
-                )
-            except CullManifestError as e:
-                return StartSessionResponse(
-                    status="bad_request",
-                    message=f"cull-dataset rejected: {e}",
-                )
-            dataset_source = None  # musubi TOML is final — skip build_subset
+            else:
+                try:
+                    subset_toml = render_musubi_toml(
+                        cull_manifest, out / "cull",
+                        resolution=[768, 768], batch_size=1,
+                        target_frames=list(req.target_frames or []) or None,
+                    )
+                except CullManifestError as e:
+                    return StartSessionResponse(
+                        status="bad_request",
+                        message=f"cull-dataset rejected: {e}",
+                    )
+                dataset_source = None  # musubi TOML final — skip build_subset
         else:  # music — folder-pointer TOML for the ai-toolkit bridge
             if not full_dataset:
                 return StartSessionResponse(

@@ -258,6 +258,39 @@ def test_session_start_music_cull_reaches_dataset_wiring(
     assert "subsetting" in msg
 
 
+def test_session_start_video_cull_uses_aitk_folder_bridge(
+    client: TestClient, tmp_path: Path,
+) -> None:
+    """A video cull export aimed at an aitk video preset (dataset_style
+    'aitk_folder') takes the folder bridge: no target_frames demanded, and
+    the session starts."""
+    from tests.test_cull_dataset import make_export
+
+    export = tmp_path / "export"
+    make_export(export, kind="video")
+    aitk = tmp_path / "ai-toolkit"
+    aitk.mkdir()
+    (aitk / "run.py").write_text("# stub\n", encoding="utf-8")
+    (tmp_path / "python.exe").write_bytes(b"")
+    body = {
+        "family": "Wan 2.2 TI2V 5B", "training_type": "LoRA",
+        "dataset_toml": str(export / "cull-dataset.json"),
+        "output_dir": str(tmp_path / "out"),
+        "images_per_dataset": 0,
+        # no target_frames on purpose — the profile supplies num_frames
+        "preset_field_values": {
+            "model_name_or_path": "Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+            "aitk_dir": str(aitk),
+            "venv_python": str(tmp_path / "python.exe"),
+        },
+    }
+    res = client.post("/api/session/start", json=body)
+    assert res.status_code == 200, res.json()
+    assert res.json()["status"] == "started"
+    rendered = Path(body["output_dir"]) / "cull" / "cull_dataset.toml"
+    assert rendered.is_file()
+
+
 def test_session_start_rejects_bad_cull_manifest(
     client: TestClient, tmp_path: Path,
 ) -> None:
