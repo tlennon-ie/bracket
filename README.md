@@ -53,6 +53,11 @@ It drives the trainers you already use through real `accelerate launch` subproce
 | **MiniMax-H3 · LoRA** | ai-toolkit backend (`arch: minimax_h3`). T2VA + I2V. Guidance-distilled — contrastive-guidance loss **and** ostris' training adapter are applied by default; `adaln_proj` excluded from the LoRA. 39-frame clips on the VAE's 17n+5 grid. |
 | **MiniMax-H3 Ref2VA · LoRA** | ai-toolkit backend (`arch: minimax_h3_ref2va`). Reference-to-video-audio: conditions on reference images/videos, so the dataset needs control paths. Same distillation handling, ref2va adapter. |
 | **ACE-Step 1.5 / 1.5 XL · LoRA** | ai-toolkit backend — **music**. Audio dataset (files + sidecar captions). Scored on the loss curve only: the VLM judge cannot listen to samples. |
+| **FLUX.3 Image Klein (base) · LoRA** | ai-toolkit backend (`arch: flux3`). int8 ConvRot DiT+TE, Qwen3-VL-4B TE, FLUX.2 VAE. *Unproven: no verified training run yet.* |
+| **MOSS-Image SFT · LoRA** | ai-toolkit backend (`arch: moss_image`). Qwen3.5-9B TE + FLUX.2 VAE; CFG skips DiT block 22 and the LoRA excludes it. Community fine-tunes (Kromoss) load via local path. *Unproven.* |
+| **Qwen-Image-2.1 · LoRA** | ai-toolkit backend (`arch: qwen_image_2`). Pre-quantized Comfy-Org int8 ConvRot pack; trains edits when the dataset has control paths. *Unproven.* |
+| **Wan 2.2 TI2V 5B · LoRA** | ai-toolkit backend (`arch: wan22_5b`) — the 5B TI2V model, distinct from the musubi 14B-experts preset. 24 fps, 4n+1-frame clips. *Unproven.* |
+| **YuE2 · LoRA** | ai-toolkit backend (`arch: yue2`) — **music**. YuE2 caption layout (style tags + `[Lyrics]` sections). Loss-only scoring. *Unproven.* |
 
 LTX-2 full fine-tune is out of scope (needs 4-8× H100 + FSDP).
 

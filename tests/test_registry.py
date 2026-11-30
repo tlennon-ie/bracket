@@ -1,4 +1,4 @@
-"""Tests for the model+type registry."""
+﻿"""Tests for the model+type registry."""
 from __future__ import annotations
 
 from bracket.registry import (
@@ -32,7 +32,7 @@ def test_list_families_includes_all_supported():
         "Chroma", "Lumina2", "OmniGen2", "Flex.1", "Flex.2",
     }
     assert expected_extension.issubset(set(families))
-    # LTX-Video (musubi) was dropped — native LTX-2 covers it now.
+    # LTX-Video (musubi) was dropped â€” native LTX-2 covers it now.
     assert "LTX-Video" not in families
 
 
@@ -48,10 +48,10 @@ def test_training_types_for_known_families():
     assert training_types_for("Qwen-Image-Edit") == ["LoRA"]
     assert set(training_types_for("SD3.5")) == {"LoRA", "Full FT"}
     assert set(training_types_for("HunyuanVideo")) == {"LoRA", "Full FT"}
-    # Wan has no full-FT script in musubi — LoRA only for both versions.
+    # Wan has no full-FT script in musubi â€” LoRA only for both versions.
     assert training_types_for("Wan 2.2") == ["LoRA"]
     assert training_types_for("Wan 2.1") == ["LoRA"]
-    # LTX-Video (musubi) dropped — superseded by the native LTX-2 presets.
+    # LTX-Video (musubi) dropped â€” superseded by the native LTX-2 presets.
     assert training_types_for("LTX-Video") == []
     assert training_types_for("FramePack") == ["LoRA"]
     # Newly-wired musubi families (LoRA-only)
@@ -328,7 +328,7 @@ def test_krea2_lora_preset_constructs_trainer(tmp_path):
     assert trainer.name == "krea2-lora"
 
 
-# ─────────────────────────── ai-toolkit (ostris) ───────────────────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ ai-toolkit (ostris) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 def _stub_aitk(tmp_path):
@@ -408,7 +408,7 @@ def test_aitk_default_model_name_or_path_per_preset():
         assert field.default == hf_id
 
 
-# ──────────── ai-toolkit · video + audio (LTX-2.5, MiniMax-H3, ACE-Step) ────────────
+# â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€ ai-toolkit Â· video + audio (LTX-2.5, MiniMax-H3, ACE-Step) â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€
 
 
 _AITK_MEDIA_PRESETS = {
@@ -435,7 +435,7 @@ def test_aitk_media_presets_construct_trainers(tmp_path):
     for pid, (family, profile_id) in _AITK_MEDIA_PRESETS.items():
         preset = get_preset(family, "LoRA")
         assert preset.id == pid
-        # ai-toolkit caches latents inline — never a separate pre-cache stage.
+        # ai-toolkit caches latents inline â€” never a separate pre-cache stage.
         assert preset.needs_pre_cache is False
         trainer = preset.trainer_factory(
             aitk_dir=str(d), venv_python=str(py),
@@ -464,7 +464,7 @@ def test_every_aitk_preset_resolves_a_real_profile(tmp_path):
     """
     d, py = _stub_aitk(tmp_path)
     aitk_presets = [p for p in PRESETS if p.id.startswith("aitk-")]
-    assert len(aitk_presets) == 10, [p.id for p in aitk_presets]
+    assert len(aitk_presets) == 15, [p.id for p in aitk_presets]
     for preset in aitk_presets:
         trainer = preset.trainer_factory(
             aitk_dir=str(d), venv_python=str(py),
