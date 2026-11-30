@@ -208,6 +208,12 @@ class StartSessionRequest(_Base):
     # carry ``role="exact"``. None (default) = normal search behaviour.
     exact_config: Optional[dict[str, Any]] = None
 
+    # cull-dataset v1: frame counts for video exports (musubi
+    # ``target_frames``). Required when ``dataset_toml`` points at a
+    # video/video_ref cull export; values must follow the model family's
+    # clip rules (MiniMax-H3 17n+5; LTX-2 8n+1; Wan/Hunyuan 4n+1).
+    target_frames: Optional[list[int]] = None
+
     # Multi-objective optimisation. Single-element list (default) = legacy
     # scalar TPE optimisation. Two-element list of valid score-component
     # keys (e.g. ``["in_dist_score", "ood_score"]``) = NSGA-II + Pareto
