@@ -53,11 +53,29 @@ if ($LASTEXITCODE -ne 0) {
     Log "[X] git pull failed (exit $LASTEXITCODE). Aborting update -- your tree may have local changes."
     exit 1
 }
-Log "==> git submodule update --init --recursive"
-& git submodule update --init --recursive 2>&1 | Tee-Object -FilePath $LogPath -Append | Out-Null
-if ($LASTEXITCODE -ne 0) {
-    Log "[X] git submodule update failed (exit $LASTEXITCODE)."
-    exit 1
+# Update submodules WITHOUT silently rolling back a deliberately-moved
+# checkout: `git submodule update` resets every submodule to the recorded
+# gitlink, which once rolled a newer ai-toolkit back by 30+ commits. A
+# submodule whose working tree is not at the recorded pin ('+' in
+# `git submodule status`) is left alone and reported instead.
+Log "==> git submodule update --init --recursive (pin-drift guarded)"
+$subStatus = & git submodule status
+$drifted = @()
+foreach ($line in $subStatus) {
+    if ($line -match '^\+[0-9a-f]{7,}\s+(\S+)') { $drifted += $Matches[1] }
+}
+foreach ($line in $subStatus) {
+    if ($line -notmatch '^[ +U-]?[0-9a-f]{7,}\s+(\S+)') { continue }
+    $subPath = $Matches[1]
+    if ($drifted -contains $subPath) {
+        Log "[!] $subPath checkout differs from the recorded pin -- NOT touching it. Align it deliberately (checkout the pin, or commit a new gitlink)."
+        continue
+    }
+    & git submodule update --init --recursive -- $subPath 2>&1 | Tee-Object -FilePath $LogPath -Append | Out-Null
+    if ($LASTEXITCODE -ne 0) {
+        Log "[X] git submodule update failed for $subPath (exit $LASTEXITCODE)."
+        exit 1
+    }
 }
 
 # Re-run the installer to pick up new deps and rebuild the frontend.

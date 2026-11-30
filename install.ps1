@@ -171,8 +171,25 @@ $ltx2TrainerDir = Join-Path $ltx2Dir "packages\ltx-trainer"
 # maintainer commit, not something this installer does. The ltx2 gitlink is
 # created once by a maintainer (see docs\UPDATING_TRAINERS.md); until then
 # --init simply no-ops for it.
-& git submodule update --init --recursive
-if ($LASTEXITCODE -ne 0) { Write-FailExit "git submodule update failed" }
+#
+# Pin-drift guard: a submodule whose working tree is NOT at the recorded
+# gitlink ('+' in `git submodule status`) is left alone and reported --
+# the installer must never silently roll a deliberately-moved checkout back.
+$subStatus = & git submodule status
+$drifted = @()
+foreach ($line in $subStatus) {
+    if ($line -match '^\+[0-9a-f]{7,}\s+(\S+)') { $drifted += $Matches[1] }
+}
+foreach ($line in $subStatus) {
+    if ($line -notmatch '^[ +U-]?[0-9a-f]{7,}\s+(\S+)') { continue }
+    $subPath = $Matches[1]
+    if ($drifted -contains $subPath) {
+        Write-Warn "$subPath checkout differs from the recorded pin -- NOT touching it. Align it deliberately (checkout the pin, or commit a new gitlink)."
+        continue
+    }
+    & git submodule update --init --recursive -- $subPath
+    if ($LASTEXITCODE -ne 0) { Write-FailExit "git submodule update failed for $subPath" }
+}
 if (-not (Test-Path $musubiDir)) { Write-FailExit "vendor\musubi-tuner missing after submodule update" }
 if (-not (Test-Path $sdScriptsDir)) { Write-FailExit "vendor\sd-scripts missing after submodule update" }
 Write-Ok "Trainer submodules synced ($musubiDir, $sdScriptsDir)"
