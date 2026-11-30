@@ -399,6 +399,7 @@ def _build_ltx2_t2v_lora(**kw: Any) -> Trainer:
         mode="t2v",
         video_vae_path=kw.get("video_vae_path") or None,
         audio_vae_path=kw.get("audio_vae_path") or None,
+        quantization=kw.get("quantization") or None,
         vram_gb=kw.get("vram_gb"),
     )
 
@@ -412,6 +413,7 @@ def _build_ltx2_i2v_lora(**kw: Any) -> Trainer:
         mode="i2v",
         video_vae_path=kw.get("video_vae_path") or None,
         audio_vae_path=kw.get("audio_vae_path") or None,
+        quantization=kw.get("quantization") or None,
         vram_gb=kw.get("vram_gb"),
     )
 
@@ -573,6 +575,18 @@ _LTX2_AUDIO_VAE_FIELD = FieldSpec(
     help=(
         "Only for LTX-2.5 split checkpoint packs. Leave empty for unified "
         "checkpoints. Set BRACKET_LTX2_AUDIO_VAE_PATH to change the default."
+    ),
+)
+
+_LTX2_QUANTIZATION_FIELD = FieldSpec(
+    name="quantization", label="Transformer quantization (low VRAM, optional)",
+    default=_env_or_default("BRACKET_LTX2_QUANTIZATION", ""),
+    required=False, kind="string",
+    help=(
+        "quanto precision for the 22B transformer (LoRA mode): int8-quanto, "
+        "int4-quanto, fp8-quanto, fp8uz-quanto or empty for bf16. Setting it "
+        "also loads the Gemma TE in 8-bit. Needed to fit 32 GB cards. Set "
+        "BRACKET_LTX2_QUANTIZATION to change the default."
     ),
 )
 
@@ -1357,6 +1371,7 @@ PRESETS: tuple[ModelPreset, ...] = (
             ),
             _LTX2_VIDEO_VAE_FIELD,
             _LTX2_AUDIO_VAE_FIELD,
+            _LTX2_QUANTIZATION_FIELD,
             _LTX2_TRAINER_DIR_FIELD,
         ),
         notes=(
@@ -1390,6 +1405,7 @@ PRESETS: tuple[ModelPreset, ...] = (
             ),
             _LTX2_VIDEO_VAE_FIELD,
             _LTX2_AUDIO_VAE_FIELD,
+            _LTX2_QUANTIZATION_FIELD,
             _LTX2_TRAINER_DIR_FIELD,
         ),
         notes=(

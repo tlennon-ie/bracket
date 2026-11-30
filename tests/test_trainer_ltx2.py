@@ -207,6 +207,48 @@ def test_prepare_run_writes_config_yaml(fake_ltx_trainer_dir: Path, tmp_path: Pa
     assert str(run_dir) in str(Path(data["output_dir"]))
 
 
+def test_low_vram_quantization_flows_into_yaml(fake_ltx_trainer_dir: Path, tmp_path: Path):
+    """quantization + TE-8bit are the 22B-on-32GB path: the ctor value must
+    land in training_strategy.quantization and model.load_text_encoder_in_8bit
+    in BOTH the train and preprocess documents."""
+    t = LTX2LoRATrainer(
+        trainer_dir=fake_ltx_trainer_dir,
+        model_path="C:/fake/ltx2-model",
+        text_encoder_path="C:/fake/gemma-te",
+        mode="t2v",
+        quantization="int8-quanto",
+    )
+    _spec, data, _run = _prepare(t, tmp_path)
+    ts = data["training_strategy"]
+    assert ts["quantization"] == "int8-quanto"
+    assert ts["model"]["load_text_encoder_in_8bit"] is True
+    # preprocess document carries the same model block
+    pp_dir = tmp_path / "pp"
+    pp_dir.mkdir()
+    source_toml = _write_source_toml(pp_dir, _media_dir_with_clips(pp_dir))
+    cmds = t.session_setup_commands(dataset_toml=source_toml, run_dir=tmp_path / "r2")
+    yaml_arg = next(a for a in cmds[0].cmd if a.endswith(".yaml"))
+    pp = yaml.safe_load(Path(yaml_arg).read_text(encoding="utf-8"))
+    assert pp["training_strategy"]["model"]["load_text_encoder_in_8bit"] is True
+
+
+def test_quantization_rejects_unknown_value(fake_ltx_trainer_dir: Path):
+    with pytest.raises(ValueError, match="quantization"):
+        LTX2LoRATrainer(
+            trainer_dir=fake_ltx_trainer_dir,
+            model_path="C:/fake/m", text_encoder_path="C:/fake/te",
+            mode="t2v", quantization="int9-bogus",
+        )
+
+
+def test_default_has_no_quantization(fake_ltx_trainer_dir: Path, tmp_path: Path):
+    t = _trainer(fake_ltx_trainer_dir, "t2v")
+    _spec, data, _run = _prepare(t, tmp_path)
+    ts = data["training_strategy"]
+    assert ts["quantization"] is None
+    assert ts["model"]["load_text_encoder_in_8bit"] is False
+
+
 def test_prepare_run_validation_samples_from_prompts(fake_ltx_trainer_dir: Path, tmp_path: Path):
     t = _trainer(fake_ltx_trainer_dir, "t2v")
     _spec, data, _run = _prepare(t, tmp_path, sample_every=50)

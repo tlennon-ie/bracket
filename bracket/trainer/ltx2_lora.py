@@ -59,6 +59,10 @@ _VALID_MODES = ("t2v", "i2v")
 _DEFAULT_BUCKET = "768x768x49"
 _BUCKET_FRAMES = 49
 _LORA_TARGET_MODULES = ("to_k", "to_q", "to_v", "to_out.0")
+# ltx-trainer's QuantizationOptions literal (LoRA mode only).
+_VALID_QUANTIZATION = (
+    "int8-quanto", "int4-quanto", "int2-quanto", "fp8-quanto", "fp8uz-quanto",
+)
 _NEGATIVE_PROMPT = "worst quality, inconsistent motion, blurry, jittery, distorted"
 
 
@@ -118,10 +122,22 @@ class LTX2LoRATrainer(Trainer):
         mode: str = "t2v",
         video_vae_path: Optional[str] = None,
         audio_vae_path: Optional[str] = None,
+        quantization: Optional[str] = None,
         vram_gb: Optional[float] = None,
     ) -> None:
         if mode not in _VALID_MODES:
             raise ValueError(f"mode must be one of {_VALID_MODES}, got {mode!r}")
+        if quantization is not None and quantization not in _VALID_QUANTIZATION:
+            raise ValueError(
+                f"quantization must be one of {_VALID_QUANTIZATION} or None, "
+                f"got {quantization!r}"
+            )
+        # The low-VRAM pair: transformer quantization (quanto, LoRA mode) and
+        # the 8-bit Gemma TE load are enabled together — both exist to fit the
+        # 22B model on consumer cards, and preprocessing (where the TE runs)
+        # reads the same model block.
+        self.quantization = quantization
+        self.load_text_encoder_in_8bit = quantization is not None
         self.mode = mode
         self.trainer_dir = Path(trainer_dir).resolve()
         self.model_path = str(model_path)
@@ -382,7 +398,7 @@ class LTX2LoRATrainer(Trainer):
                     "video_vae_path": self.video_vae_path,
                     "audio_vae_path": self.audio_vae_path,
                     "text_encoder_path": self.text_encoder_path,
-                    "load_text_encoder_in_8bit": False,
+                    "load_text_encoder_in_8bit": self.load_text_encoder_in_8bit,
                 },
                 "training_mode": "lora",
                 "lora": {
@@ -391,7 +407,7 @@ class LTX2LoRATrainer(Trainer):
                     "dropout": float(config.lora_dropout),
                     "target_modules": list(_LORA_TARGET_MODULES),
                 },
-                "quantization": None,
+                "quantization": self.quantization,
                 "data": {
                     "preprocessed_data_root": str(preprocessed_root),
                     "num_dataloader_workers": int(config.num_dataloader_workers),
