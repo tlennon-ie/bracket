@@ -136,7 +136,7 @@ After an ai-toolkit bump, re-diff two upstream files against
 
 | Upstream file | What to check |
 |---|---|
-| `ui/src/app/jobs/new/options.tsx` | The per-arch default table our profiles transcribe. Changed `qtype`, adapter paths, frame counts, or guidance handling belong in the profile. |
+| `extensions_built_in/diffusion_models/ui.tsx` and `extensions_built_in/audio_models/ui.tsx` (older ai-toolkit: `ui/src/app/jobs/new/options.tsx`) | The per-arch default table our profiles transcribe. Changed `qtype`, adapter paths, frame counts, or guidance handling belong in the profile. |
 | `extensions_built_in/diffusion_models/__init__.py` and `extensions_built_in/audio_models/` | The registered arch list. New entries here are candidate presets; a *removed* arch silently breaks the preset that names it. |
 
 Profiles carry no version guard — an `arch` string ai-toolkit stopped

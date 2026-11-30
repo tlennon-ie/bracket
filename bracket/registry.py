@@ -266,6 +266,7 @@ def _build_flux2_klein_lora(**kw: Any) -> Trainer:
         dit_path=kw["dit_path"],
         vae_path=kw["vae_path"],
         text_encoder_path=kw["text_encoder_path"],
+        model_version=kw.get("model_version") or "klein-9b",
         vram_gb=kw.get("vram_gb"),
     )
 
@@ -391,6 +392,8 @@ def _build_ltx2_t2v_lora(**kw: Any) -> Trainer:
         model_path=kw["model_path"],
         text_encoder_path=kw["text_encoder_path"],
         mode="t2v",
+        video_vae_path=kw.get("video_vae_path") or None,
+        audio_vae_path=kw.get("audio_vae_path") or None,
         vram_gb=kw.get("vram_gb"),
     )
 
@@ -402,6 +405,8 @@ def _build_ltx2_i2v_lora(**kw: Any) -> Trainer:
         model_path=kw["model_path"],
         text_encoder_path=kw["text_encoder_path"],
         mode="i2v",
+        video_vae_path=kw.get("video_vae_path") or None,
+        audio_vae_path=kw.get("audio_vae_path") or None,
         vram_gb=kw.get("vram_gb"),
     )
 
@@ -545,6 +550,27 @@ _LTX2_TRAINER_DIR_FIELD = FieldSpec(
     ),
 )
 
+_LTX2_VIDEO_VAE_FIELD = FieldSpec(
+    name="video_vae_path", label="Video VAE (LTX-2.5 split packs only)",
+    default=_env_or_default("BRACKET_LTX2_VIDEO_VAE_PATH", ""),
+    required=False, kind="filepath_optional",
+    help=(
+        "Only for LTX-2.5 split checkpoint packs (separate transformer + VAE "
+        "files). Leave empty when the model path is a unified LTX-2/2.3 "
+        "checkpoint. Set BRACKET_LTX2_VIDEO_VAE_PATH to change the default."
+    ),
+)
+
+_LTX2_AUDIO_VAE_FIELD = FieldSpec(
+    name="audio_vae_path", label="Audio VAE (LTX-2.5 split packs only)",
+    default=_env_or_default("BRACKET_LTX2_AUDIO_VAE_PATH", ""),
+    required=False, kind="filepath_optional",
+    help=(
+        "Only for LTX-2.5 split checkpoint packs. Leave empty for unified "
+        "checkpoints. Set BRACKET_LTX2_AUDIO_VAE_PATH to change the default."
+    ),
+)
+
 _AITK_DIR_FIELD = FieldSpec(
     name="aitk_dir", label="ai-toolkit directory *",
     default=_DEFAULT_AITK_DIR, required=True, kind="dir",
@@ -662,18 +688,31 @@ PRESETS: tuple[ModelPreset, ...] = (
             ),
             _VAE_FIELD,
             FieldSpec(
-                name="text_encoder_path", label="Text encoder (Mistral-3-Small) *",
-                default=_DEFAULT_MISTRAL3_TE_PATH,
+                name="text_encoder_path", label="Text encoder (Qwen3) *",
+                default=_DEFAULT_QWEN3_TE_PATH,
                 required=True, kind="path",
-                help="Set BRACKET_MISTRAL3_TE_PATH to change the default.",
+                help=(
+                    "Klein uses a Qwen3 text encoder (8B for the 9B DiT, 4B for "
+                    "the 4B DiT) — NOT Mistral-3 (that's FLUX.2-dev). Set "
+                    "BRACKET_QWEN3_TE_PATH to change the default."
+                ),
+            ),
+            FieldSpec(
+                name="model_version", label="Klein model version *",
+                default="klein-9b", required=True, kind="string",
+                help=(
+                    "musubi --model_version: klein-4b, klein-base-4b, klein-9b "
+                    "or klein-base-9b. Must match the DiT weights; musubi "
+                    "otherwise defaults to the 32B 'dev' architecture."
+                ),
             ),
             _MUSUBI_DIR_FIELD,
             _VENV_PYTHON_FIELD,
         ),
         notes=(
-            "Wraps `musubi-tuner/flux_2_train_network.py`. Flux-2-Klein 9B fp8 "
-            "is much smaller than the 32B flagship — comfortably fits 5090 VRAM. "
-            "Mistral-3-Small as the text encoder. Pre-cache runs automatically."
+            "Wraps `musubi-tuner/flux_2_train_network.py`. Flux-2-Klein 9B is "
+            "much smaller than the 32B flagship — comfortably fits 5090 VRAM. "
+            "Qwen3 as the text encoder. Pre-cache runs automatically."
         ),
         needs_pre_cache=True,
     ),
@@ -1302,15 +1341,18 @@ PRESETS: tuple[ModelPreset, ...] = (
                 default=_DEFAULT_LTX2_TEXT_ENCODER_PATH, required=True, kind="path",
                 help="LTX-2 uses Gemma as its text encoder. Set BRACKET_LTX2_TEXT_ENCODER_PATH.",
             ),
+            _LTX2_VIDEO_VAE_FIELD,
+            _LTX2_AUDIO_VAE_FIELD,
             _LTX2_TRAINER_DIR_FIELD,
         ),
         notes=(
             "Drives Lightricks' **native** `ltx-trainer` (`scripts/train.py`) — "
             "YAML-config-driven, Gemma text encoder, joint audio-video. "
-            "Preprocessing (`scripts/process_dataset.py`) runs once per session "
-            "into a deterministic cache reused by every candidate. The newer "
-            "**LTX-2.3** checkpoint is a drop-in: point the LTX-2 model path at "
-            "the 2.3 weights — no flag changes."
+            "Preprocessing (`scripts/preprocess.py CONFIG`) runs once per "
+            "session into a deterministic cache reused by every candidate. "
+            "**LTX-2.3** is a drop-in (LTX-2/2.3 use Gemma 3); **LTX-2.5** "
+            "split packs are supported too — set the video/audio VAE paths and "
+            "use the LTX-specific Gemma 4 text encoder."
         ),
         needs_pre_cache=True,
     ),
@@ -1331,15 +1373,18 @@ PRESETS: tuple[ModelPreset, ...] = (
                 default=_DEFAULT_LTX2_TEXT_ENCODER_PATH, required=True, kind="path",
                 help="LTX-2 uses Gemma as its text encoder. Set BRACKET_LTX2_TEXT_ENCODER_PATH.",
             ),
+            _LTX2_VIDEO_VAE_FIELD,
+            _LTX2_AUDIO_VAE_FIELD,
             _LTX2_TRAINER_DIR_FIELD,
         ),
         notes=(
             "Image-to-video variant of the native LTX-2 `ltx-trainer`. Adds a "
             "`first_frame` condition to the flexible training strategy. "
             "YAML-config-driven, Gemma text encoder, joint audio-video. "
-            "Preprocessing runs once per session into a deterministic cache. The "
-            "newer **LTX-2.3** checkpoint is a drop-in: point the LTX-2 model "
-            "path at the 2.3 weights — no flag changes."
+            "Preprocessing (`scripts/preprocess.py CONFIG`) runs once per "
+            "session into a deterministic cache. **LTX-2.3** is a drop-in; "
+            "**LTX-2.5** split packs are supported — set the video/audio VAE "
+            "paths and use the LTX-specific Gemma 4 text encoder."
         ),
         needs_pre_cache=True,
     ),

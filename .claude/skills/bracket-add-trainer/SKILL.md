@@ -41,7 +41,9 @@ already covers most actively-used diffusion families:
 the `arch` selector, quantize mode, `media_kind`
 (`image`/`video`/`audio`), and the per-arch deltas for the train / dataset /
 network / sample blocks. Transcribe those from ai-toolkit's own
-`ui/src/app/jobs/new/options.tsx` (its authoritative per-arch default table),
+`extensions_built_in/diffusion_models/ui.tsx` (or `audio_models/ui.tsx`; older
+ai-toolkit: `ui/src/app/jobs/new/options.tsx`) — its authoritative per-arch
+default table —
 add the profile, then add a `ModelPreset` pointing at it via `profile_id`.
 Skip steps 1-5 below entirely.
 

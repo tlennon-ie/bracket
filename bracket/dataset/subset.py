@@ -23,6 +23,7 @@ generation time so the orchestrator works with both source formats.
 
 from __future__ import annotations
 
+import logging
 import random as _random
 import shutil
 from dataclasses import dataclass
@@ -31,8 +32,14 @@ from typing import Optional
 
 import toml
 
+logger = logging.getLogger("bracket.dataset")
 
 _IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".bmp"}
+
+# Dataset source keys this image-only subsetter cannot consume yet. Seeing
+# one means the user has a video/audio dataset — fail with a clear message
+# instead of silently deriving an empty dataset.
+_UNSUPPORTED_SOURCE_KEYS = ("video_directory", "audio_directory", "video_jsonl_file", "image_jsonl_file")
 
 # Keys that live at the [[datasets]] level in sd-scripts (passed through if
 # present in the input [general] or [[datasets]] sections).
@@ -119,8 +126,27 @@ def build_subset(
     dataset_level.setdefault("enable_bucket", True)
     dataset_level.setdefault("bucket_no_upscale", False)
 
+    source_datasets = src_data.get("datasets", [])
+    if not source_datasets:
+        raise ValueError(
+            f"dataset TOML has no [[datasets]] sections: {source_toml}"
+        )
+
     new_subsets: list[dict] = []
-    for i, ds in enumerate(src_data.get("datasets", [])):
+    skipped_empty: list[Path] = []
+    for i, ds in enumerate(source_datasets):
+        # This subsetter only understands image sources. A video/audio/JSONL
+        # source would otherwise contribute nothing and the derived dataset
+        # could end up empty — refuse it loudly.
+        for entry in (ds, *ds.get("subsets", [])):
+            unsupported = [k for k in _UNSUPPORTED_SOURCE_KEYS if k in entry]
+            if unsupported:
+                raise ValueError(
+                    f"dataset source uses {', '.join(unsupported)!s} which the "
+                    f"image-only subset builder does not support yet "
+                    f"([[datasets]] #{i} in {source_toml}). Video/audio "
+                    f"datasets cannot be subset through this path."
+                )
         # Source can be either flat-musubi (image_directory) or already-sd-scripts (subsets)
         candidate_dirs: list[tuple[Path, int, dict]] = []
         if "image_directory" in ds:
@@ -143,6 +169,11 @@ def build_subset(
                 raise FileNotFoundError(f"image directory does not exist: {src_images}")
             sampled = _sample_images(src_images, spec.images_per_dataset, _IMAGE_EXTS, rng)
             if not sampled:
+                skipped_empty.append(src_images)
+                logger.warning(
+                    "dataset directory contributed no images "
+                    "(looked for %s): %s", sorted(_IMAGE_EXTS), src_images,
+                )
                 continue
             slug = f"d{i:02d}_{j:02d}_{src_images.name}"
             if spec.copy_files:
@@ -166,6 +197,18 @@ def build_subset(
                 if k in _SUBSET_LEVEL_KEYS and k not in subset_entry:
                     subset_entry[k] = v
             new_subsets.append(subset_entry)
+
+    if not new_subsets:
+        detail = (
+            f" (directories with no image files: "
+            f"{', '.join(str(p) for p in skipped_empty)})"
+            if skipped_empty else ""
+        )
+        raise ValueError(
+            f"derived dataset is empty — no image files found in any "
+            f"[[datasets]] source of {source_toml}{detail}. Supported image "
+            f"extensions: {sorted(_IMAGE_EXTS)}."
+        )
 
     derived = {
         "general": {"caption_extension": caption_ext},

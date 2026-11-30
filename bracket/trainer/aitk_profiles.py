@@ -7,9 +7,12 @@ per-architecture values scattered across its ``model`` / ``train`` /
 owns the shape; this module owns the values.
 
 Each :class:`AiToolkitProfile` is transcribed from that architecture's entry in
-ai-toolkit's own ``ui/src/app/jobs/new/options.tsx`` (the authoritative
-per-arch default table its web UI writes into a job config) — not invented
-here. When ai-toolkit bumps, re-diff that file, not the model classes.
+ai-toolkit's own per-arch default table (the values its web UI writes into a
+job config) — not invented here. That table now lives in
+``extensions_built_in/diffusion_models/ui.tsx`` (and
+``extensions_built_in/audio_models/ui.tsx`` for audio models); older
+ai-toolkit kept it in ``ui/src/app/jobs/new/options.tsx``. When ai-toolkit
+bumps, re-diff those files, not the model classes.
 
 Three media kinds are covered:
 
@@ -198,7 +201,7 @@ _VIDEO_PROFILES: tuple[AiToolkitProfile, ...] = (
             **_MINIMAX_H3_MODEL,
             "assistant_lora_path": (
                 "ostris/minimax_h3_training_adapter/"
-                "minimax_h3_training_adapter_v1.safetensors"
+                "minimax_h3_training_adapter_v3.safetensors"
             ),
         },
         train_extra=dict(_MINIMAX_H3_TRAIN),
@@ -221,7 +224,7 @@ _VIDEO_PROFILES: tuple[AiToolkitProfile, ...] = (
             **_MINIMAX_H3_MODEL,
             "assistant_lora_path": (
                 "ostris/minimax_h3_training_adapter/"
-                "minimax_h3_ref2va_training_adapter_v1.safetensors"
+                "minimax_h3_ref2va_training_adapter_v2.safetensors"
             ),
         },
         train_extra=dict(_MINIMAX_H3_TRAIN),

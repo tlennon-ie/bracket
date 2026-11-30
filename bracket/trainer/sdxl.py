@@ -37,12 +37,13 @@ from bracket.hardware import (
 )
 
 
-# Where the user's HF cache lives — passed in by CLI but a sane default for
-# the smoke test. Override with --pretrained-model on the orchestrator CLI.
-DEFAULT_SDXL_PRETRAINED = (
-    "C:/Users/compu/.cache/huggingface/hub/"
-    "models--stabilityai--stable-diffusion-xl-base-1.0/snapshots/"
-    "462165984030d82259a11f4367a4eed129e94a7b"
+# Default base model. No hardcoded user-machine path: resolved from the
+# BRACKET_SDXL_PRETRAINED env var (same source as registry.py), falling back
+# to the canonical HF id. Subprocess envs are offline by default, so a cold
+# cache fails fast naming this id rather than silently downloading.
+DEFAULT_SDXL_PRETRAINED = os.environ.get(
+    "BRACKET_SDXL_PRETRAINED",
+    "stabilityai/stable-diffusion-xl-base-1.0",
 )
 
 

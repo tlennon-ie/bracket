@@ -7,7 +7,8 @@ We never launch the real trainer or touch a GPU. We verify:
   - prepare_run WRITES a config.yaml (YAML-driven, not CLI flags) and the
     returned LaunchSpec uses loss_source="stdout_log"
   - T2V vs I2V differ only in training_strategy.video.conditions
-  - session_setup_commands emits the process_dataset.py pre-cache command
+  - session_setup_commands emits the ``preprocess.py CONFIG`` pre-cache command
+    (current ltx-trainer removed ``process_dataset.py``)
   - the dataset-bridge (build_ltx2_dataset_json / preprocessed_root_for)
 """
 from __future__ import annotations
@@ -33,7 +34,7 @@ def fake_ltx_trainer_dir(tmp_path: Path) -> Path:
     d = tmp_path / "ltx-trainer"
     (d / "scripts").mkdir(parents=True)
     (d / "scripts" / "train.py").write_text("# placeholder\n", encoding="utf-8")
-    (d / "scripts" / "process_dataset.py").write_text("# placeholder\n", encoding="utf-8")
+    (d / "scripts" / "preprocess.py").write_text("# placeholder\n", encoding="utf-8")
     return d
 
 
@@ -76,6 +77,19 @@ def test_init_rejects_missing_train_script(tmp_path: Path):
         LTX2LoRATrainer(
             trainer_dir=tmp_path / "nope",
             model_path="C:/m", text_encoder_path="C:/te",
+        )
+
+
+def test_init_rejects_old_trainer_without_preprocess_script(tmp_path: Path):
+    """An old ltx-trainer checkout (process_dataset.py, no preprocess.py)
+    must be refused with a clear message, not fail mid-session."""
+    d = tmp_path / "old-ltx-trainer"
+    (d / "scripts").mkdir(parents=True)
+    (d / "scripts" / "train.py").write_text("# placeholder\n", encoding="utf-8")
+    (d / "scripts" / "process_dataset.py").write_text("# placeholder\n", encoding="utf-8")
+    with pytest.raises(FileNotFoundError, match="preprocess.py"):
+        LTX2LoRATrainer(
+            trainer_dir=d, model_path="C:/m", text_encoder_path="C:/te",
         )
 
 
@@ -177,14 +191,18 @@ def test_prepare_run_writes_config_yaml(fake_ltx_trainer_dir: Path, tmp_path: Pa
     t = _trainer(fake_ltx_trainer_dir, "t2v")
     spec, data, run_dir = _prepare(t, tmp_path)
     assert (run_dir / "config.yaml").exists()
-    assert data["model"]["training_mode"] == "lora"
-    assert data["model"]["model_path"] == "C:/fake/ltx2-model"
-    assert data["model"]["text_encoder_path"] == "C:/fake/gemma-te"
+    ts = data["training_strategy"]
+    assert ts["name"] == "flexible"
+    assert ts["training_mode"] == "lora"
+    assert ts["model"]["model_path"] == "C:/fake/ltx2-model"
+    assert ts["model"]["text_encoder_path"] == "C:/fake/gemma-te"
     assert data["optimization"]["steps"] == 200
     cfg = t.baseline_config()
-    assert data["optimization"]["learning_rate"] == cfg.learning_rate
-    assert data["lora"]["rank"] == cfg.lora_rank
-    assert data["data"]["preprocessed_data_root"]
+    assert ts["optimizer"]["learning_rate"] == cfg.learning_rate
+    assert ts["lora"]["rank"] == cfg.lora_rank
+    assert ts["data"]["preprocessed_data_root"]
+    assert ts["data"]["dataset_file"].endswith("dataset.json")
+    assert ts["data"]["resolution_buckets"] == [[768, 768, 49]]
     # output_dir is under the run_dir
     assert str(run_dir) in str(Path(data["output_dir"]))
 
@@ -192,7 +210,7 @@ def test_prepare_run_writes_config_yaml(fake_ltx_trainer_dir: Path, tmp_path: Pa
 def test_prepare_run_validation_samples_from_prompts(fake_ltx_trainer_dir: Path, tmp_path: Path):
     t = _trainer(fake_ltx_trainer_dir, "t2v")
     _spec, data, _run = _prepare(t, tmp_path, sample_every=50)
-    samples = data["validation"]["samples"]
+    samples = data["training_strategy"]["validation"]["samples"]
     assert len(samples) == 2  # two non-comment, non-blank prompt lines
     assert samples[0]["prompt"] == "a serene mountain lake"
     assert samples[1]["prompt"] == "city street at night"
@@ -247,13 +265,13 @@ def test_prepare_run_resume_maps_to_load_checkpoint(fake_ltx_trainer_dir: Path, 
         max_steps=10, seed=0, resume_from=resume,
     )
     data = yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
-    assert data["model"]["load_checkpoint"] == str(resume)
+    assert data["checkpoints"]["load_checkpoint"] == str(resume)
 
 
 # ─────────────────────────── session setup ───────────────────────────
 
 
-def test_session_setup_runs_process_dataset(fake_ltx_trainer_dir: Path, tmp_path: Path):
+def test_session_setup_runs_preprocess(fake_ltx_trainer_dir: Path, tmp_path: Path):
     t = _trainer(fake_ltx_trainer_dir, "t2v")
     media = _media_dir_with_clips(tmp_path)
     source_toml = _write_source_toml(tmp_path, media)
@@ -261,16 +279,16 @@ def test_session_setup_runs_process_dataset(fake_ltx_trainer_dir: Path, tmp_path
     cmds = t.session_setup_commands(dataset_toml=source_toml, run_dir=run_dir)
     assert len(cmds) == 1
     cmd = cmds[0].cmd
-    assert "process_dataset.py" in " ".join(cmd)
-    assert "--resolution-buckets" in cmd
-    assert "--model-path" in cmd
-    assert cmd[cmd.index("--model-path") + 1] == "C:/fake/ltx2-model"
-    assert "--text-encoder-path" in cmd
-    assert cmd[cmd.index("--text-encoder-path") + 1] == "C:/fake/gemma-te"
-    assert "--output-dir" in cmd
-    # The dataset.json the command references must have been written.
-    json_arg = next(a for a in cmd if a.endswith(".json"))
-    assert Path(json_arg).exists()
+    assert "preprocess.py" in " ".join(cmd)
+    assert "process_dataset.py" not in " ".join(cmd)
+    # The command's YAML config must exist and carry the model/data settings.
+    yaml_arg = next(a for a in cmd if a.endswith(".yaml"))
+    cfg = yaml.safe_load(Path(yaml_arg).read_text(encoding="utf-8"))
+    ts = cfg["training_strategy"]
+    assert ts["model"]["model_path"] == "C:/fake/ltx2-model"
+    assert ts["model"]["text_encoder_path"] == "C:/fake/gemma-te"
+    # The dataset.json the config references must have been written.
+    assert Path(ts["data"]["dataset_file"]).exists()
     assert cmds[0].cwd == fake_ltx_trainer_dir.resolve()
 
 
@@ -279,9 +297,9 @@ def test_session_setup_resolution_buckets_from_toml(fake_ltx_trainer_dir: Path, 
     media = _media_dir_with_clips(tmp_path)
     source_toml = _write_source_toml(tmp_path, media)  # resolution = [768, 768]
     cmds = t.session_setup_commands(dataset_toml=source_toml, run_dir=tmp_path / "run")
-    cmd = cmds[0].cmd
-    buckets = cmd[cmd.index("--resolution-buckets") + 1]
-    assert buckets == "768x768x49"
+    yaml_arg = next(a for a in cmds[0].cmd if a.endswith(".yaml"))
+    cfg = yaml.safe_load(Path(yaml_arg).read_text(encoding="utf-8"))
+    assert cfg["training_strategy"]["data"]["resolution_buckets"] == [[768, 768, 49]]
 
 
 # ─────────────────────────── dataset bridge ───────────────────────────
@@ -328,17 +346,22 @@ def test_preprocessed_root_is_deterministic(tmp_path: Path):
 
 def test_session_setup_and_prepare_share_preprocessed_root(fake_ltx_trainer_dir: Path, tmp_path: Path):
     """The one preprocessing pass must be reused by every candidate: the
-    process_dataset --output-dir and the training config's
-    preprocessed_data_root must point at the same deterministic dir."""
+    preprocess config's data block and the training config's data block must
+    be IDENTICAL (same preprocessed_data_root, dataset_file and buckets) or
+    ltx-trainer's preprocessing-fingerprint check refuses the run."""
     t = _trainer(fake_ltx_trainer_dir, "t2v")
     media = _media_dir_with_clips(tmp_path)
     source_toml = _write_source_toml(tmp_path, media)
     cmds = t.session_setup_commands(dataset_toml=source_toml, run_dir=tmp_path / "setup")
-    setup_out = cmds[0].cmd[cmds[0].cmd.index("--output-dir") + 1]
+    yaml_arg = next(a for a in cmds[0].cmd if a.endswith(".yaml"))
+    setup_cfg = yaml.safe_load(Path(yaml_arg).read_text(encoding="utf-8"))
     run_dir = tmp_path / "run"
     t.prepare_run(
         run_dir=run_dir, config=t.baseline_config(), dataset_toml=source_toml,
         max_steps=10, seed=0,
     )
     data = yaml.safe_load((run_dir / "config.yaml").read_text(encoding="utf-8"))
-    assert Path(data["data"]["preprocessed_data_root"]) == Path(setup_out)
+    assert (
+        data["training_strategy"]["data"]
+        == setup_cfg["training_strategy"]["data"]
+    )

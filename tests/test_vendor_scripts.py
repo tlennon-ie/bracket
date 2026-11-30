@@ -16,6 +16,7 @@ does not fetch them by default, so CI sees an empty `vendor/`.
 """
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -28,13 +29,26 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 _VENDOR = _REPO_ROOT / "vendor"
 _TRAINER_PKG = _REPO_ROOT / "bracket" / "trainer"
 
-# Field name → the vendored checkout it must point at. A preset naming a field
+
+def _vendor_dir(env_var: str, fallback: Path) -> Path:
+    """The checkout Bracket will actually drive: the same BRACKET_* env
+    override the registry honors, else the repo-vendored submodule. The guard
+    must validate the configured stack, not just the gitlink."""
+    if (env := os.environ.get(env_var)):
+        return Path(env)
+    return fallback
+
+
+# Field name → the trainer checkout it must point at. A preset naming a field
 # that is not here gets a dummy value (weight paths, task selectors, …).
 _VENDOR_FIELDS: dict[str, Path] = {
-    "musubi_dir": _VENDOR / "musubi-tuner",
-    "sd_scripts_dir": _VENDOR / "sd-scripts",
-    "aitk_dir": _VENDOR / "ai-toolkit",
-    "trainer_dir": _VENDOR / "ltx2" / "packages" / "ltx-trainer",
+    "musubi_dir": _vendor_dir("BRACKET_MUSUBI_DIR", _VENDOR / "musubi-tuner"),
+    "sd_scripts_dir": _vendor_dir("BRACKET_SD_SCRIPTS_DIR", _VENDOR / "sd-scripts"),
+    "aitk_dir": _vendor_dir("BRACKET_AITK_DIR", _VENDOR / "ai-toolkit"),
+    "trainer_dir": _vendor_dir(
+        "BRACKET_LTX2_TRAINER_DIR",
+        _VENDOR / "ltx2" / "packages" / "ltx-trainer",
+    ),
 }
 
 # ``python -m musubi_tuner.<module>`` invocations embedded in the adapters.

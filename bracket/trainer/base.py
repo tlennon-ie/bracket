@@ -90,7 +90,11 @@ def resolve_save_every_n_steps(
     return max(1, int(max_steps))
 
 
-def make_subprocess_env(extra: Optional[Mapping[str, str]] = None) -> dict[str, str]:
+def make_subprocess_env(
+    extra: Optional[Mapping[str, str]] = None,
+    *,
+    disable_tqdm: bool = True,
+) -> dict[str, str]:
     """Build a subprocess env that prevents OMP/MKL/BLAS thread storms.
 
     Without these caps, every PyTorch worker (the trainer + each DataLoader
@@ -111,6 +115,20 @@ def make_subprocess_env(extra: Optional[Mapping[str, str]] = None) -> dict[str, 
     runs don't see this because `\r` works against the actual TTY. We
     don't lose meaningful info — actual training progress comes from
     tfevents, which the Monitor tab reads.
+
+    EXCEPTION (``disable_tqdm=False``): ai-toolkit crashes before step 1
+    with ``TQDM_DISABLE=1`` — its ``toolkit/progress_bar.py`` calls
+    ``self._time()`` right after ``tqdm.__init__``, and a disabled tqdm's
+    ``__init__`` returns early without ever setting ``_time``. The ai-toolkit
+    adapter therefore opts out (and any inherited TQDM_DISABLE is stripped).
+    That stays safe against the PIPE-freeze above because trainer output is
+    always redirected to a log FILE, never ``subprocess.PIPE``.
+
+    Offline by default: trainer subprocesses get HF offline flags so no model
+    is silently downloaded mid-run (one cold-cache pass once pulled 25 GB).
+    A missing file must fail fast and be reported, not fetched. The user opts
+    into downloads explicitly with ``BRACKET_ALLOW_DOWNLOADS=1`` (or an
+    ``extra`` override for a single launch).
     """
     import os
     env = dict(os.environ)
@@ -120,7 +138,15 @@ def make_subprocess_env(extra: Optional[Mapping[str, str]] = None) -> dict[str, 
     env["NUMEXPR_NUM_THREADS"] = "1"
     env["PYTHONIOENCODING"] = "utf-8"
     env["PYTHONUNBUFFERED"] = "1"
-    env["TQDM_DISABLE"] = "1"
+    if disable_tqdm:
+        env["TQDM_DISABLE"] = "1"
+    else:
+        env.pop("TQDM_DISABLE", None)
+    allow_downloads = os.environ.get("BRACKET_ALLOW_DOWNLOADS", "").strip().lower()
+    if allow_downloads not in ("1", "true", "yes"):
+        env["HF_HUB_OFFLINE"] = "1"
+        env["TRANSFORMERS_OFFLINE"] = "1"
+        env["HF_DATASETS_OFFLINE"] = "1"
     if extra:
         env.update(extra)
     return env

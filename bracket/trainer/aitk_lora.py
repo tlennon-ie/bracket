@@ -51,6 +51,7 @@ during training.
 from __future__ import annotations
 
 import logging
+import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Mapping, Optional
@@ -256,9 +257,21 @@ class AiToolkitLoRATrainer(Trainer):
         )
         logger.info("wrote ai-toolkit training config: %s", config_yaml)
 
+        # ai-toolkit must NOT run with TQDM_DISABLE=1 (its progress_bar.py
+        # crashes before step 1 when tqdm is disabled — see
+        # make_subprocess_env). Pin MODELS_PATH explicitly so any ai-toolkit
+        # side download location is deterministic and inspectable.
+        models_path = (
+            os.environ.get("BRACKET_AITK_MODELS_PATH")
+            or os.environ.get("MODELS_PATH")
+            or str(self.aitk_dir / "models")
+        )
         return LaunchSpec(
             cmd=[self.venv_python, "run.py", str(config_yaml)],
-            cwd=self.aitk_dir, env=make_subprocess_env(),
+            cwd=self.aitk_dir,
+            env=make_subprocess_env(
+                {"MODELS_PATH": models_path}, disable_tqdm=False,
+            ),
             output_dir=training_folder, logging_dir=logging_dir,
             tfevents_glob="", sample_dir=sample_dir,
             loss_source="sqlite_db",

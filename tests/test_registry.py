@@ -205,7 +205,7 @@ def _stub_ltx_trainer(tmp_path):
     d = tmp_path / "ltx-trainer"
     (d / "scripts").mkdir(parents=True)
     (d / "scripts" / "train.py").write_text("# placeholder\n", encoding="utf-8")
-    (d / "scripts" / "process_dataset.py").write_text("# placeholder\n", encoding="utf-8")
+    (d / "scripts" / "preprocess.py").write_text("# placeholder\n", encoding="utf-8")
     return d
 
 
