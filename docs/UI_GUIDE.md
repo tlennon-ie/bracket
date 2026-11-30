@@ -3,7 +3,7 @@
 Launch:
 
 ```powershell
-& "I:/AI/musubi-tuner/venv/Scripts/python.exe" -m bracket.ui.app
+& "<musubi-tuner>/venv/Scripts/python.exe" -m bracket.ui.app
 # http://127.0.0.1:7860
 ```
 
@@ -13,17 +13,17 @@ The setup tab captures everything that doesn't change between sessions:
 where your tools live, where your models live, where your dataset is.
 
 Required for **all trainers**:
-- **venv python.exe** — usually `I:/AI/musubi-tuner/venv/Scripts/python.exe`
+- **venv python.exe** — usually `<musubi-tuner>/venv/Scripts/python.exe`
 - **Dataset TOML** — your existing musubi or sd-scripts dataset config
 - **Sample prompts** — needed if you want VLM judging or visual comparison
 - **Session output dir** — where everything for this run lands
 
 For **sdxl-lora / sdxl-full**:
-- **sd-scripts dir** — usually `I:/AI/musubi-tuner/sd-scripts`
+- **sd-scripts dir** — usually `<musubi-tuner>/sd-scripts`
 - **SDXL base** — HF snapshot directory (or single safetensors)
 
 For **zimage-lora / zimage-full**:
-- **musubi-tuner dir** — `I:/AI/musubi-tuner`
+- **musubi-tuner dir** — `<musubi-tuner checkout dir>`
 - **DiT weights** — e.g. `z_image_bf16.safetensors`
 - **VAE weights** — `ae.safetensors`
 - **Text encoder** — `qwen_3_4b.safetensors` or `qwen_3_8b_fp8mixed.safetensors`
