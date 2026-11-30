@@ -108,9 +108,13 @@ def _trainer_kwargs(preset) -> dict[str, object] | None:
             # Adapters assert this exists; the interpreter running the tests
             # is a real file and is never launched here.
             kwargs[f.name] = sys.executable
-        else:
+        elif f.required:
             # Weight paths and selectors are not validated at construction.
             kwargs[f.name] = f.default or "/nonexistent/placeholder"
+        else:
+            # Optional fields (e.g. ltx2's validated `quantization` selector)
+            # keep their real default — a placeholder would be rejected.
+            kwargs[f.name] = f.default
     return kwargs
 
 
