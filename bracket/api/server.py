@@ -475,7 +475,7 @@ def _start_session_impl(
                         "it to 0 (full dataset)."
                     ),
                 )
-            if preset.dataset_style == "aitk_folder":
+            if preset.dataset_style == "sidecar_folder":
                 # ai-toolkit reads clips straight from the sidecar folder;
                 # the profile's dataset_extra carries num_frames/fps/do_audio,
                 # so no target_frames and no musubi TOML.

@@ -262,7 +262,7 @@ def test_session_start_video_cull_uses_aitk_folder_bridge(
     client: TestClient, tmp_path: Path,
 ) -> None:
     """A video cull export aimed at an aitk video preset (dataset_style
-    'aitk_folder') takes the folder bridge: no target_frames demanded, and
+    'sidecar_folder') takes the folder bridge: no target_frames demanded, and
     the session starts."""
     from tests.test_cull_dataset import make_export
 
