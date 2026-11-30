@@ -260,3 +260,24 @@ def test_aitk_config_video_sets_do_audio(tmp_path: Path):
     mf = load_cull_manifest(make_export(tmp_path / "e", kind="video"))
     cfg = aitk_dataset_config(mf)
     assert cfg["do_audio"] is True  # rule 2: audio muxed in the container
+
+
+def test_render_aitk_folder_toml_music(tmp_path: Path):
+    """A music export renders a folder-pointer TOML that the aitk bridge
+    (image_dir_for) resolves to the export's data/ dir + txt captions."""
+    from bracket.dataset.aitk_dataset import image_dir_for
+    from bracket.dataset.cull import render_aitk_folder_toml
+
+    mf = load_cull_manifest(make_export(tmp_path / "e", kind="music"))
+    out = render_aitk_folder_toml(mf, tmp_path / "run" / "cull_dataset.toml")
+    folder, ext = image_dir_for(out)
+    assert Path(folder) == (mf.root / "data").resolve()
+    assert ext == "txt"
+
+
+def test_render_aitk_folder_toml_rejects_non_music(tmp_path: Path):
+    from bracket.dataset.cull import render_aitk_folder_toml
+
+    mf = load_cull_manifest(make_export(tmp_path / "e", kind="image"))
+    with pytest.raises(CullManifestError, match="music"):
+        render_aitk_folder_toml(mf, tmp_path / "ds.toml")

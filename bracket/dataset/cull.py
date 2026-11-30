@@ -318,6 +318,40 @@ def render_sd_scripts_toml(
 # ─────────────────────────────── ai-toolkit ───────────────────────────────
 
 
+def render_aitk_folder_toml(manifest: CullManifest, out_path: Path) -> Path:
+    """Render a folder-pointer TOML for a music export (ai-toolkit presets).
+
+    ai-toolkit's dataset block is a folder + caption extension; Bracket's
+    aitk trainers extract both via ``image_dir_for()`` from an
+    sd-scripts-shaped TOML. The cull layout (``data/<id>.<ext>`` +
+    ``data/<id>.txt``) is already sidecar form, so the subset points
+    straight at the export's ``data/`` directory. Image exports go through
+    :func:`render_sd_scripts_toml` instead so per-class caps still work.
+    """
+    if manifest.kind != "music":
+        raise CullManifestError(
+            f"render_aitk_folder_toml renders only kind 'music'; got "
+            f"{manifest.kind!r} (image exports flow through "
+            "render_sd_scripts_toml)"
+        )
+    data_dir = manifest.root / "data"
+    document = {
+        "general": {"caption_extension": ".txt"},
+        "datasets": [{
+            "subsets": [{
+                "image_dir": str(data_dir).replace("\\", "/"),
+                "caption_extension": ".txt",
+            }],
+        }],
+    }
+    out_path = Path(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
+    out_path.write_text(toml.dumps(document), encoding="utf-8")
+    logger.info("rendered aitk folder dataset: %s (%d items)",
+                out_path, len(manifest.items))
+    return out_path
+
+
 def aitk_dataset_config(manifest: CullManifest) -> dict[str, Any]:
     """The ai-toolkit dataset-block fields for a cull export.
 
