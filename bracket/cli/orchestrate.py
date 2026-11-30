@@ -1,8 +1,12 @@
 """bracket-orchestrate — autonomous AutoML loop for diffusion training.
 
-Picks a trainer per --trainer (sdxl-lora | sdxl-full | zimage-lora | zimage-full),
-samples configs from its search space, runs each, scores with optional VLM judge,
-and writes a Markdown report with confidence intervals when --seeds-per-config>=2.
+Picks a trainer either via the legacy --trainer shortcuts (sdxl-lora |
+sdxl-full | zimage-lora | zimage-full) or — covering EVERY registry preset —
+via ``--preset <id>`` plus ``--field name=value`` pairs matching the
+preset's UI fields (``--venv-python`` feeds the shared venv_python field).
+Samples configs from the trainer's search space, runs each, scores with an
+optional VLM judge, and writes a Markdown report with confidence intervals
+when --seeds-per-config>=2.
 """
 from __future__ import annotations
 
@@ -26,6 +30,58 @@ from bracket.trainer.zimage_lora import ZImageLoRATrainer
 
 
 TRAINER_CHOICES = ("sdxl-lora", "sdxl-full", "zimage-lora", "zimage-full")
+
+
+def build_trainer_from_preset(
+    preset_id: str,
+    field_args: list[str],
+    *,
+    venv_python: Path | None,
+    vram_gb: float | None,
+) -> Trainer:
+    """Construct any registry preset's trainer from ``--field NAME=VALUE``s.
+
+    Field names and defaults come from the preset's FieldSpecs (the same
+    contract the API/UI use). ``--venv-python`` fills the shared
+    ``venv_python`` field unless overridden. Missing required fields and
+    unknown names fail with a SystemExit naming the valid fields.
+    """
+    from bracket.preflight import preflight_component_paths
+    from bracket.registry import PRESETS
+
+    preset = next((p for p in PRESETS if p.id == preset_id), None)
+    if preset is None:
+        raise SystemExit(f"unknown preset {preset_id!r}")
+    fields = [f for f in preset.fields if f.target == "trainer"]
+    valid_names = {f.name for f in fields}
+
+    values: dict[str, str] = {f.name: f.default or "" for f in fields}
+    if venv_python is not None and "venv_python" in valid_names:
+        values["venv_python"] = str(venv_python)
+    for pair in field_args:
+        name, sep, value = pair.partition("=")
+        if not sep or not name:
+            raise SystemExit(f"--field expects NAME=VALUE, got {pair!r}")
+        if name not in valid_names:
+            raise SystemExit(
+                f"unknown field {name!r} for preset {preset_id!r}; "
+                f"valid fields: {sorted(valid_names)}"
+            )
+        values[name] = value
+
+    missing = [f.name for f in fields if f.required and not values.get(f.name)]
+    if missing:
+        raise SystemExit(
+            f"missing required fields for preset {preset_id!r}: {missing}"
+        )
+    problems = preflight_component_paths(fields, values)
+    if problems:
+        raise SystemExit(
+            "component preflight failed: " + "; ".join(problems)
+        )
+    return preset.trainer_factory(
+        **values, vram_gb=float(vram_gb) if vram_gb else None,
+    )
 
 
 def _build_trainer(args: argparse.Namespace) -> Trainer:
@@ -61,10 +117,18 @@ def _build_trainer(args: argparse.Namespace) -> Trainer:
     raise SystemExit(f"unknown trainer {args.trainer!r}")
 
 
-def main() -> int:
+def make_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="bracket-orchestrate")
     p.add_argument("--trainer", choices=TRAINER_CHOICES, default="sdxl-lora",
-                   help="which model+mode to tune")
+                   help="which model+mode to tune (legacy shortcuts)")
+    from bracket.registry import PRESETS
+    p.add_argument("--preset", choices=sorted(pr.id for pr in PRESETS),
+                   default=None,
+                   help="ANY registry preset id; overrides --trainer. "
+                        "Supply its fields with --field NAME=VALUE")
+    p.add_argument("--field", action="append", default=[], metavar="NAME=VALUE",
+                   help="preset field value (repeatable); names match the "
+                        "preset's UI fields, defaults come from BRACKET_* env")
 
     # Trainer common
     p.add_argument("--venv-python", type=Path, required=True,
@@ -132,7 +196,11 @@ def main() -> int:
     p.add_argument("--judge-sample-weight", type=float, default=0.3)
 
     p.add_argument("--log-level", default="INFO")
-    args = p.parse_args()
+    return p
+
+
+def main() -> int:
+    args = make_parser().parse_args()
 
     logging.basicConfig(level=args.log_level.upper(),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -148,7 +216,13 @@ def main() -> int:
     )
     log.info("dataset subset written to %s", subset_toml)
 
-    trainer = _build_trainer(args)
+    if args.preset:
+        trainer = build_trainer_from_preset(
+            args.preset, list(args.field),
+            venv_python=args.venv_python, vram_gb=args.vram_gb,
+        )
+    else:
+        trainer = _build_trainer(args)
     space = trainer.declare_search_space()
     baseline = trainer.baseline_config()
     bs_choice = space.knobs.get("train_batch_size")

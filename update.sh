@@ -55,11 +55,23 @@ if ! git pull --ff-only >>"$LOG_PATH" 2>&1; then
     log "[X] git pull failed. Aborting — your tree may have local changes."
     exit 1
 fi
-log "==> git submodule update --init --recursive"
-if ! git submodule update --init --recursive >>"$LOG_PATH" 2>&1; then
-    log "[X] git submodule update failed."
-    exit 1
-fi
+# Update submodules WITHOUT silently rolling back a deliberately-moved
+# checkout: `git submodule update` resets every submodule to the recorded
+# gitlink, which once rolled a newer ai-toolkit back by 30+ commits. A
+# submodule whose working tree is not at the recorded pin ('+' in
+# `git submodule status`) is left alone and reported instead.
+log "==> git submodule update --init --recursive (pin-drift guarded)"
+drifted="$(git submodule status | awk '/^\+/{print $2}')"
+for sub_path in $(git submodule status | awk '{print $2}'); do
+    if printf '%s\n' "$drifted" | grep -qx "$sub_path"; then
+        log "[!] $sub_path checkout differs from the recorded pin — NOT touching it. Align it deliberately (checkout the pin, or commit a new gitlink)."
+        continue
+    fi
+    if ! git submodule update --init --recursive -- "$sub_path" >>"$LOG_PATH" 2>&1; then
+        log "[X] git submodule update failed for $sub_path."
+        exit 1
+    fi
+done
 
 # Re-run the installer to pick up new deps and rebuild the frontend.
 log "==> Re-running install.sh"
