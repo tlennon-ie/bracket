@@ -1725,6 +1725,137 @@ PRESETS: tuple[ModelPreset, ...] = (
         ),
         needs_pre_cache=False,
     ),
+    # ─────────────────── ai-toolkit P2 additions (unproven) ───────────────────
+    ModelPreset(
+        id="aitk-flux3-klein-lora",
+        model_family="FLUX.3 Klein",
+        training_type="LoRA",
+        display_name="FLUX.3 Image Klein (base) · LoRA (ai-toolkit)",
+        trainer_factory=lambda **kw: _build_aitk_lora(profile_id="flux3", **kw),
+        fields=(
+            FieldSpec(
+                name="model_name_or_path", label="FLUX.3 Klein model (HF id or path) *",
+                default=_aitk_default_model("flux3"), required=True, kind="string",
+                help=(
+                    "black-forest-labs/flux-3-image-klein-base (gated), the "
+                    "-comfy variant, or a local DiT file. Qwen3-VL-4B TE + "
+                    "FLUX.2 VAE resolve via the arch."
+                ),
+            ),
+            _AITK_DIR_FIELD,
+            _AITK_VENV_FIELD,
+        ),
+        notes=(
+            "ai-toolkit `arch: flux3` — int8 ConvRot quantize for DiT and TE, "
+            "shift timesteps, `match_target_res`. Plain captions (8192 tok). "
+            "UNPROVEN: no verified training run yet."
+        ),
+        needs_pre_cache=False,
+    ),
+    ModelPreset(
+        id="aitk-moss-image-lora",
+        model_family="MOSS-Image",
+        training_type="LoRA",
+        display_name="MOSS-Image SFT · LoRA (ai-toolkit)",
+        trainer_factory=lambda **kw: _build_aitk_lora(profile_id="moss_image", **kw),
+        fields=(
+            FieldSpec(
+                name="model_name_or_path", label="MOSS-Image model (HF id or path) *",
+                default=_aitk_default_model("moss_image"), required=True, kind="string",
+                help=(
+                    "OpenMOSS-Team/MOSS-Image-SFT, Comfy-Org/MOSS-Image, or a "
+                    "local .safetensors (community fine-tunes like Kromoss "
+                    "load via path — same arch). Qwen3.5-9B TE + FLUX.2 VAE."
+                ),
+            ),
+            _AITK_DIR_FIELD,
+            _AITK_VENV_FIELD,
+        ),
+        notes=(
+            "ai-toolkit `arch: moss_image`. The CFG negative branch skips DiT "
+            "block 22, and the LoRA excludes `layers.22.` to preserve that "
+            "contrast. Plain captions (4096 tok). UNPROVEN: no verified "
+            "training run yet."
+        ),
+        needs_pre_cache=False,
+    ),
+    ModelPreset(
+        id="aitk-qwen-image-21-lora",
+        accepted_kinds=("image", "image_edit"),
+        model_family="Qwen-Image-2.1",
+        training_type="LoRA",
+        display_name="Qwen-Image-2.1 · LoRA (ai-toolkit)",
+        trainer_factory=lambda **kw: _build_aitk_lora(profile_id="qwen_image_2", **kw),
+        fields=(
+            FieldSpec(
+                name="model_name_or_path", label="Qwen-Image-2.1 model (HF id or path) *",
+                default=_aitk_default_model("qwen_image_2"), required=True, kind="string",
+                help=(
+                    "Comfy-Org/Qwen-Image-2.1 (pre-quantized int8 ConvRot "
+                    "DiT + Qwen3-VL-8B TE + RGBA VAE) or a local path."
+                ),
+            ),
+            _AITK_DIR_FIELD,
+            _AITK_VENV_FIELD,
+        ),
+        notes=(
+            "ai-toolkit `arch: qwen_image_2`. One model: trains edits when "
+            "the dataset has control paths, plain T2I when it doesn't. "
+            "UNPROVEN: no verified training run yet."
+        ),
+        needs_pre_cache=False,
+    ),
+    ModelPreset(
+        id="aitk-wan22-5b-lora",
+        accepted_kinds=("video", "image"),
+        model_family="Wan 2.2 TI2V 5B",
+        training_type="LoRA",
+        display_name="Wan 2.2 TI2V 5B · LoRA (ai-toolkit)",
+        trainer_factory=lambda **kw: _build_aitk_lora(profile_id="wan22_5b", **kw),
+        fields=(
+            FieldSpec(
+                name="model_name_or_path", label="Wan 2.2 TI2V 5B model (HF id or path) *",
+                default=_aitk_default_model("wan22_5b"), required=True, kind="string",
+                help="Wan-AI/Wan2.2-TI2V-5B-Diffusers or a local path.",
+            ),
+            _AITK_DIR_FIELD,
+            _AITK_VENV_FIELD,
+        ),
+        notes=(
+            "ai-toolkit `arch: wan22_5b` — the 5B TI2V model (NOT the 14B "
+            "experts the musubi wan22-lora preset drives). 24 fps, `do_i2v`, "
+            "clips 4n+1 frames. UNPROVEN: no verified training run yet."
+        ),
+        needs_pre_cache=False,
+    ),
+    ModelPreset(
+        id="aitk-yue2-lora",
+        accepted_kinds=("music",),
+        model_family="YuE2",
+        training_type="LoRA",
+        display_name="YuE2 (music) · LoRA (ai-toolkit)",
+        trainer_factory=lambda **kw: _build_aitk_lora(profile_id="yue2", **kw),
+        fields=(
+            FieldSpec(
+                name="model_name_or_path", label="YuE2 model (HF id or path) *",
+                default=_aitk_default_model("yue2"), required=True, kind="string",
+                help=(
+                    "Comfy-Org/YuE2 int8 ConvRot checkpoint (or the bf16 "
+                    "file). Needs the community tokenizer head/NAR LoRA and "
+                    "SheetSage2 unless cot is off — resolved by the arch."
+                ),
+            ),
+            _AITK_DIR_FIELD,
+            _AITK_VENV_FIELD,
+        ),
+        notes=(
+            "ai-toolkit `arch: yue2`. YuE2 caption layout (style tags + "
+            "`[Lyrics]` sections) — do NOT feed ACE-Step tagged captions. "
+            "Loss-only scoring: the VLM judge cannot hear audio. UNPROVEN: "
+            "no verified training run yet."
+        ),
+        needs_pre_cache=False,
+    ),
 )
 
 

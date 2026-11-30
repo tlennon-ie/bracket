@@ -242,6 +242,87 @@ _VIDEO_PROFILES: tuple[AiToolkitProfile, ...] = (
 )
 
 
+# ─────────────────────────── image (P2 additions) ───────────────────────────
+# Transcribed from extensions_built_in/diffusion_models/ui.tsx at the pinned
+# ai-toolkit (c3e949f7). Arch names verified against the extension registry.
+
+_P2_IMAGE_PROFILES: tuple[AiToolkitProfile, ...] = (
+    AiToolkitProfile(
+        model_id="flux3",
+        default_model="black-forest-labs/flux-3-image-klein-base",
+        model_extra={
+            "arch": "flux3",
+            "quantize": True, "qtype": "convrot8",
+            "quantize_te": True, "qtype_te": "convrot8",
+            "low_vram": True,
+            "model_kwargs": {"match_target_res": True},
+        },
+        train_extra={"timestep_type": "shift"},
+        sample_extra={
+            "width": 1024, "height": 1024,
+            "guidance_scale": 3.5, "sample_steps": 28,
+        },
+    ),
+    AiToolkitProfile(
+        model_id="moss_image",
+        default_model="OpenMOSS-Team/MOSS-Image-SFT",
+        model_extra={
+            "arch": "moss_image",
+            "quantize": True, "qtype": "convrot8",
+            "quantize_te": True, "qtype_te": "convrot8",
+            "low_vram": True,
+            # Vendor sampling: the CFG negative branch skips DiT block 22.
+            "model_kwargs": {"uncond_skip_layers": [22]},
+        },
+        train_extra={"timestep_type": "shift"},
+        # Keep the LoRA off the block the negative branch skips, so CFG's
+        # skipped-block contrast stays the base model's.
+        network_extra={"network_kwargs": {"ignore_if_contains": ["layers.22."]}},
+        sample_extra={
+            "width": 1024, "height": 1024,
+            "guidance_scale": 3, "sample_steps": 30,
+        },
+    ),
+    AiToolkitProfile(
+        model_id="qwen_image_2",
+        default_model="Comfy-Org/Qwen-Image-2.1",
+        model_extra={
+            "arch": "qwen_image_2",
+            # The Comfy-Org weights are pre-quantized int8 convrot; these
+            # qtypes match the checkpoints exactly (no requantization).
+            "quantize": True, "qtype": "convrot8",
+            "quantize_te": True, "qtype_te": "convrot8",
+            "low_vram": True,
+            # The VAE is RGBA; rgba=False keeps plain RGB training.
+            "model_kwargs": {"rgba": False},
+        },
+        train_extra={"timestep_type": "shift"},
+        sample_extra={"guidance_scale": 3.0},
+    ),
+)
+
+# ─────────────────────────── video (P2 additions) ───────────────────────────
+
+_P2_VIDEO_PROFILES: tuple[AiToolkitProfile, ...] = (
+    AiToolkitProfile(
+        model_id="wan22_5b",
+        default_model="Wan-AI/Wan2.2-TI2V-5B-Diffusers",
+        media_kind=MEDIA_VIDEO,
+        model_extra={
+            "arch": "wan22_5b",
+            "quantize": True, "quantize_te": True, "low_vram": True,
+        },
+        train_extra={"timestep_type": "weighted"},
+        # Wan clip rule: 4n+1 frames at 24 fps (ai-toolkit's Wan 2.2 5B UI).
+        dataset_extra={
+            "num_frames": 41, "fps": 24, "do_i2v": True,
+            "auto_frame_count": False,
+        },
+        sample_extra={"num_frames": 121, "fps": 24, "width": 768, "height": 768},
+    ),
+)
+
+
 # ─────────────────────────── audio (music) ───────────────────────────
 
 _ACE_STEP_MODEL: dict[str, Any] = {
@@ -276,12 +357,44 @@ _AUDIO_PROFILES: tuple[AiToolkitProfile, ...] = (
         model_extra={"arch": "ace_step_15_xl", **_ACE_STEP_MODEL},
         train_extra=dict(_ACE_STEP_TRAIN),
     ),
+    AiToolkitProfile(
+        model_id="yue2",
+        default_model=(
+            "Comfy-Org/YuE2/checkpoints/yue2_3b_int8_convrot.safetensors"
+        ),
+        media_kind=MEDIA_AUDIO,
+        model_extra={
+            "arch": "yue2",
+            # The int8 repack ships convrot8 layers; requesting convrot8
+            # keeps them as-is (no requantization).
+            "quantize": True, "qtype": "convrot8",
+            "quantize_te": False, "low_vram": False,
+            "model_kwargs": {
+                "cot": "full", "abc_dropout": 0.5,
+                "sample_ar_repetition_penalty": 1.2, "ar_kl_weight": 0.2,
+            },
+        },
+        # Blank captions break lyric following; the AR must always see the
+        # prefix, so caption dropout is pinned to 0.
+        train_extra={"unload_text_encoder": False, "timestep_type": "sigmoid"},
+        dataset_extra={
+            "cache_latents_to_disk": True,
+            # Audio has no resolution; one bucket, or every bucket would
+            # duplicate the whole dataset.
+            "resolution": [512],
+            "caption_dropout_rate": 0,
+        },
+    ),
 )
 
 
 PROFILES: Mapping[str, AiToolkitProfile] = {
     p.model_id: p
-    for p in (*_IMAGE_PROFILES, *_VIDEO_PROFILES, *_AUDIO_PROFILES)
+    for p in (
+        *_IMAGE_PROFILES, *_P2_IMAGE_PROFILES,
+        *_VIDEO_PROFILES, *_P2_VIDEO_PROFILES,
+        *_AUDIO_PROFILES,
+    )
 }
 
 
