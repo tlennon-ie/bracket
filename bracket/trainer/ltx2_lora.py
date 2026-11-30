@@ -12,10 +12,13 @@ newline-terminated ``Step N/M - Loss: ...`` cadence lines that Bracket's
 LaunchSpec sets ``loss_source="stdout_log"`` — the runner skips the tfevents
 glob and the scorer reads loss from the run's stdout log instead.
 
-Preprocessing (``scripts/process_dataset.py``) runs ONCE per session via
+Preprocessing (``scripts/preprocess.py CONFIG``) runs ONCE per session via
 :meth:`session_setup_commands`, writing ``latents/`` / ``conditions/`` /
 ``audio_latents/`` under a DETERMINISTIC root derived from the source dataset
 (``<dataset_toml.parent>/.precomputed_ltx2``) so every candidate reuses it.
+Current ltx-trainer (v1.6.x) removed ``process_dataset.py``; preprocessing is
+driven by the SAME YAML schema as training (``LtxTrainerConfig``), with the
+dataset file and resolution buckets declared under ``training_strategy.data``.
 
 ``mode`` selects the training variant:
   - ``"t2v"`` — text-to-video (no extra conditioning).
@@ -113,6 +116,8 @@ class LTX2LoRATrainer(Trainer):
         model_path: str,
         text_encoder_path: str,
         mode: str = "t2v",
+        video_vae_path: Optional[str] = None,
+        audio_vae_path: Optional[str] = None,
         vram_gb: Optional[float] = None,
     ) -> None:
         if mode not in _VALID_MODES:
@@ -121,12 +126,22 @@ class LTX2LoRATrainer(Trainer):
         self.trainer_dir = Path(trainer_dir).resolve()
         self.model_path = str(model_path)
         self.text_encoder_path = str(text_encoder_path)
+        # LTX-2.5 ships split checkpoint packs (transformer + separate video /
+        # audio VAE files). Unified LTX-2 checkpoints leave these None.
+        self.video_vae_path = str(video_vae_path) if video_vae_path else None
+        self.audio_vae_path = str(audio_vae_path) if audio_vae_path else None
         self.train_script = self.trainer_dir / "scripts" / "train.py"
         if not self.train_script.exists():
             raise FileNotFoundError(
                 f"scripts/train.py not found under {self.trainer_dir}"
             )
-        self.process_script = self.trainer_dir / "scripts" / "process_dataset.py"
+        self.process_script = self.trainer_dir / "scripts" / "preprocess.py"
+        if not self.process_script.exists():
+            raise FileNotFoundError(
+                f"scripts/preprocess.py not found under {self.trainer_dir} — "
+                f"Bracket requires ltx-trainer >= v1.6 (the old "
+                f"process_dataset.py flow is no longer supported)"
+            )
         self.vram_gb = float(vram_gb) if vram_gb is not None else None
         self.name = f"ltx2-lora-{mode}"
 
@@ -194,32 +209,46 @@ class LTX2LoRATrainer(Trainer):
     ) -> list[LaunchSpec]:
         """Build the dataset.json bridge + the once-per-session preprocessing.
 
-        The dataset.json is written under ``run_dir`` (per the contract), but
-        the preprocessing OUTPUT root is the deterministic
-        ``<dataset_toml.parent>/.precomputed_ltx2`` so every candidate reuses
-        the single pass.
+        Current ltx-trainer preprocesses from the SAME YAML config schema as
+        training (``scripts/preprocess.py CONFIG``). We write the dataset.json
+        bridge INTO the deterministic preprocessed root
+        (``<dataset_toml.parent>/.precomputed_ltx2``) so training configs can
+        reference the identical ``training_strategy.data`` block — the
+        preprocessing fingerprint must match at train time.
         """
         run_dir = Path(run_dir).resolve()
         logging_dir = run_dir / "logs"
         logging_dir.mkdir(parents=True, exist_ok=True)
 
-        dataset_json = build_ltx2_dataset_json(
-            source_toml=Path(dataset_toml),
-            target_json=run_dir / "ltx2_dataset.json",
-        )
         preprocessed_root = preprocessed_root_for(Path(dataset_toml))
         preprocessed_root.mkdir(parents=True, exist_ok=True)
-        buckets = _resolution_buckets_from_toml(Path(dataset_toml))
+        build_ltx2_dataset_json(
+            source_toml=Path(dataset_toml),
+            target_json=preprocessed_root / "dataset.json",
+        )
+
+        document = self._build_config_document(
+            config=self.baseline_config(),
+            output_dir=run_dir / "preprocess_output",
+            dataset_toml=Path(dataset_toml),
+            max_steps=1,
+            seed=0,
+            sample_prompts=None,
+            sample_every_n_steps=None,
+            save_every_n_steps=None,
+            save_state=False,
+            resume_from=None,
+        )
+        config_yaml = run_dir / "preprocess_config.yaml"
+        config_yaml.write_text(
+            yaml.safe_dump(document, sort_keys=False), encoding="utf-8",
+        )
 
         return [
             LaunchSpec(
                 cmd=[
-                    "uv", "run", "python", "scripts/process_dataset.py",
-                    str(dataset_json),
-                    "--resolution-buckets", buckets,
-                    "--model-path", self.model_path,
-                    "--text-encoder-path", self.text_encoder_path,
-                    "--output-dir", str(preprocessed_root),
+                    "uv", "run", "python", "scripts/preprocess.py",
+                    str(config_yaml),
                 ],
                 cwd=self.trainer_dir, env=make_subprocess_env(),
                 output_dir=run_dir, logging_dir=logging_dir,
@@ -256,13 +285,12 @@ class LTX2LoRATrainer(Trainer):
         for d in (output_dir, logging_dir, sample_dir):
             d.mkdir(parents=True, exist_ok=True)
 
-        preprocessed_root = preprocessed_root_for(Path(dataset_toml))
         config_yaml = run_dir / "config.yaml"
 
         document = self._build_config_document(
             config=config,
             output_dir=output_dir,
-            preprocessed_root=preprocessed_root,
+            dataset_toml=Path(dataset_toml),
             max_steps=max_steps,
             seed=seed,
             sample_prompts=sample_prompts,
@@ -294,7 +322,7 @@ class LTX2LoRATrainer(Trainer):
         *,
         config: LTX2LoRAConfig,
         output_dir: Path,
-        preprocessed_root: Path,
+        dataset_toml: Path,
         max_steps: int,
         seed: int,
         sample_prompts: Optional[Path],
@@ -303,7 +331,24 @@ class LTX2LoRATrainer(Trainer):
         save_state: bool,
         resume_from: Optional[Path],
     ) -> dict[str, Any]:
-        """Assemble the Pydantic-validated ltx-trainer config dict."""
+        """Assemble the Pydantic-validated ltx-trainer config dict.
+
+        Current ltx-trainer schema (v1.6.x): strategy-owned settings (model,
+        lora, data incl. ``dataset_file`` + ``resolution_buckets``, optimizer,
+        timestep sampling, modality blocks, validation CONTENT) live under
+        ``training_strategy``; global trainer settings (optimization,
+        validation CADENCE, checkpoints, wandb, seed, output_dir) stay at the
+        top level. The ``training_strategy.data`` block must be IDENTICAL for
+        the preprocessing pass and every training run, or the preprocessing
+        fingerprint check refuses the run.
+        """
+        preprocessed_root = preprocessed_root_for(Path(dataset_toml))
+        dataset_file = preprocessed_root / "dataset.json"
+        w, h, f = (
+            int(x)
+            for x in _resolution_buckets_from_toml(Path(dataset_toml)).split("x")
+        )
+
         video_strategy: dict[str, Any] = {
             "is_generated": True, "latents_dir": "latents",
         }
@@ -328,64 +373,73 @@ class LTX2LoRATrainer(Trainer):
             else None
         )
 
-        checkpoints: dict[str, Any] = {
-            "interval": checkpoint_interval,
-            "keep_last_n": -1,
-            "precision": "bfloat16",
-            "save_training_state": "full" if save_state else "minimal",
-        }
-
         return {
-            "seed": int(seed),
-            "output_dir": str(output_dir),
-            "model": {
-                "model_path": self.model_path,
-                "text_encoder_path": self.text_encoder_path,
-                "training_mode": "lora",
-                "load_checkpoint": str(resume_from) if resume_from is not None else None,
-            },
-            "lora": {
-                "rank": int(config.lora_rank),
-                "alpha": int(config.lora_alpha),
-                "dropout": float(config.lora_dropout),
-                "target_modules": list(_LORA_TARGET_MODULES),
-            },
             "training_strategy": {
                 "name": "flexible",
+                "share_sigmas": True,
+                "model": {
+                    "model_path": self.model_path,
+                    "video_vae_path": self.video_vae_path,
+                    "audio_vae_path": self.audio_vae_path,
+                    "text_encoder_path": self.text_encoder_path,
+                    "load_text_encoder_in_8bit": False,
+                },
+                "training_mode": "lora",
+                "lora": {
+                    "rank": int(config.lora_rank),
+                    "alpha": int(config.lora_alpha),
+                    "dropout": float(config.lora_dropout),
+                    "target_modules": list(_LORA_TARGET_MODULES),
+                },
+                "quantization": None,
+                "data": {
+                    "preprocessed_data_root": str(preprocessed_root),
+                    "num_dataloader_workers": int(config.num_dataloader_workers),
+                    "dataset_file": str(dataset_file),
+                    "resolution_buckets": [[w, h, f]],
+                },
                 "video": video_strategy,
                 "audio": {"is_generated": True, "latents_dir": "audio_latents"},
+                "optimizer": {
+                    "learning_rate": float(config.learning_rate),
+                    "optimizer_type": config.optimizer_type,
+                    "scheduler_type": config.scheduler_type,
+                    "scheduler_params": {},
+                    "gradient_checkpointing": bool(config.enable_gradient_checkpointing),
+                },
+                "timestep_sampling": {
+                    "timestep_sampling_mode": "shifted_logit_normal",
+                    "timestep_sampling_params": {},
+                },
+                "validation": {
+                    "samples": samples,
+                    "negative_prompt": _NEGATIVE_PROMPT,
+                    "video_dims": [576, 576, 89],
+                    "frame_rate": 25.0,
+                    "seed": int(seed),
+                    "inference_steps": 30,
+                    "generate_audio": True,
+                },
             },
             "optimization": {
-                "learning_rate": float(config.learning_rate),
                 "steps": int(max_steps),
                 "batch_size": int(config.batch_size),
                 "gradient_accumulation_steps": int(config.gradient_accumulation_steps),
                 "max_grad_norm": float(config.max_grad_norm),
-                "optimizer_type": config.optimizer_type,
-                "scheduler_type": config.scheduler_type,
-                "enable_gradient_checkpointing": bool(config.enable_gradient_checkpointing),
-            },
-            "acceleration": {
                 "mixed_precision_mode": config.mixed_precision_mode,
-                "quantization": None,
-            },
-            "data": {
-                "preprocessed_data_root": str(preprocessed_root),
-                "num_dataloader_workers": int(config.num_dataloader_workers),
             },
             "validation": {
-                "samples": samples,
-                "negative_prompt": _NEGATIVE_PROMPT,
-                "video_dims": [576, 576, 89],
-                "frame_rate": 25.0,
-                "seed": int(seed),
-                "inference_steps": 30,
                 "interval": validation_interval,
-                "guidance_scale": 4.0,
-                "generate_audio": True,
+                "skip_initial_validation": True,
             },
-            "checkpoints": checkpoints,
-            "flow_matching": {"timestep_sampling_mode": "shifted_logit_normal"},
+            "checkpoints": {
+                "load_checkpoint": str(resume_from) if resume_from is not None else None,
+                "interval": checkpoint_interval,
+                "keep_last_n": -1,
+                "precision": "bfloat16",
+                "save_training_state": "full" if save_state else "minimal",
+            },
             "wandb": {"enabled": False},
-            "hub": {"push_to_hub": False},
+            "seed": int(seed),
+            "output_dir": str(output_dir),
         }
