@@ -193,7 +193,7 @@ def test_parse_max_steps_from_log(tmp_path: Path):
     (run / "logs").mkdir(parents=True)
     (run / "logs" / "stdout.log").write_text(
         "# bracket run cand\n"
-        "# cwd: I:/AI/musubi-tuner/sd-scripts\n"
+        "# cwd: /opt/trainers/sd-scripts\n"
         "# cmd: ['python.exe', 'sdxl_train_network.py', '--max_train_steps', '300']\n",
         encoding="utf-8",
     )
