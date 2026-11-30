@@ -40,7 +40,7 @@ import toml
 import yaml
 
 from bracket.dataset.ltx2_dataset import (
-    build_ltx2_dataset_json, preprocessed_root_for,
+    build_ltx2_dataset_json, dataset_json_for, preprocessed_root_for,
 )
 from bracket.judge.base import parse_judge_prompts_file
 from bracket.search.space import (
@@ -238,9 +238,11 @@ class LTX2LoRATrainer(Trainer):
 
         preprocessed_root = preprocessed_root_for(Path(dataset_toml))
         preprocessed_root.mkdir(parents=True, exist_ok=True)
+        # The dataset.json lives BESIDE the preprocessed root — v1.6 refuses
+        # a populated root without a preprocess_manifest.json.
         build_ltx2_dataset_json(
             source_toml=Path(dataset_toml),
-            target_json=preprocessed_root / "dataset.json",
+            target_json=dataset_json_for(Path(dataset_toml)),
         )
 
         document = self._build_config_document(
@@ -359,7 +361,7 @@ class LTX2LoRATrainer(Trainer):
         fingerprint check refuses the run.
         """
         preprocessed_root = preprocessed_root_for(Path(dataset_toml))
-        dataset_file = preprocessed_root / "dataset.json"
+        dataset_file = dataset_json_for(Path(dataset_toml))
         w, h, f = (
             int(x)
             for x in _resolution_buckets_from_toml(Path(dataset_toml)).split("x")

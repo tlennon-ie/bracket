@@ -52,6 +52,18 @@ def preprocessed_root_for(source_toml: Path) -> Path:
     return Path(source_toml).resolve().parent / _PREPROCESSED_DIRNAME
 
 
+def dataset_json_for(source_toml: Path) -> Path:
+    """Deterministic path of the bridged ltx-trainer ``dataset.json``.
+
+    A SIBLING of the preprocessed root, never inside it: ltx-trainer v1.6
+    refuses to preprocess into a populated directory that has no
+    ``preprocess_manifest.json``, so the root must start empty.
+    """
+    return preprocessed_root_for(source_toml).with_name(
+        f"{_PREPROCESSED_DIRNAME}.dataset.json"
+    )
+
+
 def _caption_extension(data: dict) -> str:
     """Resolve the caption extension from the source TOML ([general] level)."""
     ext = data.get("general", {}).get("caption_extension", ".txt")
