@@ -215,8 +215,9 @@ class ModelPreset:
     accepted_kinds: tuple[str, ...] = ("image",)
     # How a cull-dataset export is rendered for this preset's trainer:
     # "toml" (default) — sd-scripts/musubi dataset TOML (+ JSONL for
-    # video/edit kinds); "aitk_folder" — a folder-pointer TOML for the
-    # ai-toolkit bridge (image_dir_for), used by every aitk preset.
+    # video/edit kinds); "sidecar_folder" — a folder-pointer TOML naming the
+    # export's sidecar-captioned data/ directory, consumed by the ai-toolkit
+    # bridge (image_dir_for) and by LTX-2's build_ltx2_dataset_json.
     dataset_style: str = "toml"
 
 
@@ -1358,6 +1359,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── LTX-2 (native ltx-trainer) ───────────────────────────
     ModelPreset(
         id="ltx2-t2v-lora",
+        dataset_style="sidecar_folder",
         accepted_kinds=("video",),
         model_family="LTX-2",
         training_type="LoRA",
@@ -1392,6 +1394,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="ltx2-i2v-lora",
+        dataset_style="sidecar_folder",
         accepted_kinds=("video",),
         model_family="LTX-2",
         training_type="LoRA",
@@ -1464,7 +1467,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────────────── ai-toolkit (ostris) ───────────────────────────
     ModelPreset(
         id="aitk-chroma-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         model_family="Chroma",
         training_type="LoRA",
         display_name="Chroma · LoRA (ai-toolkit)",
@@ -1488,7 +1491,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-lumina2-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         model_family="Lumina2",
         training_type="LoRA",
         display_name="Lumina-Image-2.0 · LoRA (ai-toolkit)",
@@ -1511,7 +1514,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-omnigen2-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         model_family="OmniGen2",
         training_type="LoRA",
         display_name="OmniGen2 · LoRA (ai-toolkit)",
@@ -1534,7 +1537,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-flex1-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         model_family="Flex.1",
         training_type="LoRA",
         display_name="Flex.1 · LoRA (ai-toolkit)",
@@ -1558,7 +1561,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-flex2-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         model_family="Flex.2",
         training_type="LoRA",
         display_name="Flex.2 · LoRA (ai-toolkit)",
@@ -1584,7 +1587,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────── ai-toolkit · video (LTX-2.5, MiniMax-H3) ───────────────
     ModelPreset(
         id="aitk-ltx25-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("video",),
         model_family="LTX-2.5",
         training_type="LoRA",
@@ -1621,7 +1624,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-minimax-h3-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("video",),
         model_family="MiniMax-H3",
         training_type="LoRA",
@@ -1661,7 +1664,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-minimax-h3-ref2va-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("video_ref", "video"),
         model_family="MiniMax-H3 Ref2VA",
         training_type="LoRA",
@@ -1696,7 +1699,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────── ai-toolkit · audio (ACE-Step music) ───────────────
     ModelPreset(
         id="aitk-ace-step-15-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("music",),
         model_family="ACE-Step 1.5",
         training_type="LoRA",
@@ -1730,7 +1733,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-ace-step-15-xl-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("music",),
         model_family="ACE-Step 1.5 XL",
         training_type="LoRA",
@@ -1759,7 +1762,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     # ─────────────────── ai-toolkit P2 additions (unproven) ───────────────────
     ModelPreset(
         id="aitk-flux3-klein-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         model_family="FLUX.3 Klein",
         training_type="LoRA",
         display_name="FLUX.3 Image Klein (base) · LoRA (ai-toolkit)",
@@ -1786,7 +1789,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-moss-image-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         model_family="MOSS-Image",
         training_type="LoRA",
         display_name="MOSS-Image SFT · LoRA (ai-toolkit)",
@@ -1814,7 +1817,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-qwen-image-21-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("image", "image_edit"),
         model_family="Qwen-Image-2.1",
         training_type="LoRA",
@@ -1841,7 +1844,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-wan22-5b-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("video", "image"),
         model_family="Wan 2.2 TI2V 5B",
         training_type="LoRA",
@@ -1865,7 +1868,7 @@ PRESETS: tuple[ModelPreset, ...] = (
     ),
     ModelPreset(
         id="aitk-yue2-lora",
-        dataset_style="aitk_folder",
+        dataset_style="sidecar_folder",
         accepted_kinds=("music",),
         model_family="YuE2",
         training_type="LoRA",
