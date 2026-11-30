@@ -122,6 +122,64 @@ def test_build_subset_full_dataset_normalises_without_copying(tmp_path: Path):
     assert not (tmp_path / "subset" / "d00_00_class_a").exists()
 
 
+def test_build_subset_video_directory_source_raises(tmp_path: Path):
+    """A video_directory-only source must FAIL, not silently become
+    ``subsets = []`` (which previously launched trainers on no data)."""
+    vid_dir = tmp_path / "vids"
+    vid_dir.mkdir()
+    (vid_dir / "clip.mp4").write_bytes(b"\x00")
+    src_toml = tmp_path / "dataset.toml"
+    src_toml.write_text(toml.dumps({
+        "general": {"caption_extension": ".txt"},
+        "datasets": [{"video_directory": str(vid_dir), "num_repeats": 1}],
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="video_directory"):
+        build_subset(src_toml, tmp_path / "out")
+
+
+def test_build_subset_dir_without_images_raises(tmp_path: Path):
+    """An image_directory holding only non-image files yields no subsets —
+    must raise instead of writing an empty derived dataset."""
+    media = tmp_path / "media"
+    media.mkdir()
+    (media / "clip.mp4").write_bytes(b"\x00")
+    (media / "clip.txt").write_text("a caption", encoding="utf-8")
+    src_toml = tmp_path / "dataset.toml"
+    src_toml.write_text(toml.dumps({
+        "general": {"caption_extension": ".txt"},
+        "datasets": [{"image_directory": str(media)}],
+    }), encoding="utf-8")
+    with pytest.raises(ValueError, match="no image"):
+        build_subset(src_toml, tmp_path / "out")
+
+
+def test_build_subset_no_datasets_raises(tmp_path: Path):
+    src_toml = tmp_path / "dataset.toml"
+    src_toml.write_text(toml.dumps({"general": {}}), encoding="utf-8")
+    with pytest.raises(ValueError, match="no \\[\\[datasets\\]\\]"):
+        build_subset(src_toml, tmp_path / "out")
+
+
+def test_build_subset_partial_empty_dir_still_succeeds(tmp_path: Path):
+    """One empty dir beside one populated dir keeps working (the populated
+    subset is used); only an entirely-empty result raises."""
+    src_root = tmp_path / "src"
+    good = _make_dummy_dataset(src_root, "good", 5)
+    empty = src_root / "empty"
+    empty.mkdir()
+    src_toml = tmp_path / "dataset.toml"
+    src_toml.write_text(toml.dumps({
+        "general": {"caption_extension": ".txt"},
+        "datasets": [
+            {"image_directory": str(good)},
+            {"image_directory": str(empty)},
+        ],
+    }), encoding="utf-8")
+    out_toml = build_subset(src_toml, tmp_path / "subset")
+    derived = toml.load(out_toml)
+    assert len(derived["datasets"][0]["subsets"]) == 1
+
+
 def test_build_subset_missing_image_dir_raises(tmp_path: Path):
     src_toml = tmp_path / "dataset.toml"
     src_toml.write_text(toml.dumps({
